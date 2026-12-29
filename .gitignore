@@ -1,0 +1,24 @@
+# Maxfiy sozlamalar
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# IDE va OS
+.idea/
+.vscode/
+Thumbs.db
+
+# Claude Code shaxsiy sozlamalari
+.claude/settings.local.json
+CLAUDE.local.md

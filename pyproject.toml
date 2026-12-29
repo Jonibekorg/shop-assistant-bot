@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shop-assistant-bot"
+version = "0.1.0"
+description = "Telegram assistant for a small shop: the LLM proposes, the owner confirms, plain code writes."
+requires-python = ">=3.12"
+# Kutubxonalar kerak bo'lgan bosqichda qo'shiladi.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=9.2,<10", "ruff>=0.17.8,<0.18"]
+
+[tool.setuptools.packages.find]
+include = ["app*", "bot*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
