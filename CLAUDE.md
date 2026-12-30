@@ -20,6 +20,9 @@ Foydalanuvchiga o'zbekcha javob ber. Ish boshida `docs/PROGRESS.md` ni o'qi. To'
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m app.db.create
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m app.db.seed
 .\.venv\Scripts\python.exe -m pytest
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format .
@@ -27,13 +30,13 @@ py -3.12 -m venv .venv
 
 ## Tuzilma
 
-Hozir faqat `app/`, `tests/` va `docs/` bor, qolgani o'z bosqichida ochiladi.
+Hozir `app/db/`, `app/services/`, `migrations/`, `tests/` va `docs/` bor, qolgani o'z bosqichida ochiladi.
 
 - `app/api/`: FastAPI yo'llari
 - `app/agent/`: tool'lar va tool calling sikli (LangChain'siz)
 - `app/llm/`: Gemini va fake model
 - `app/services/`: biznes qoidalari, LLM haqida bilmaydi
-- `app/db/`: jadval modellari va ulanish
+- `app/db/`: jadval modellari, ulanish, namuna mahsulotlar
 - `bot/`: aiogram, faqat API bilan gaplashadi
 - `migrations/`: Alembic
 - `evals/`: baholash to'plami
