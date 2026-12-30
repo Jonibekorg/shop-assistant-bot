@@ -8,7 +8,14 @@ version = "0.1.0"
 description = "Telegram assistant for a small shop: the LLM proposes, the owner confirms, plain code writes."
 requires-python = ">=3.12"
 # Kutubxonalar kerak bo'lgan bosqichda qo'shiladi.
-dependencies = []
+dependencies = [
+    "alembic>=1.20.1,<2",
+    "psycopg[binary]>=3.3.11,<4",
+    "pydantic-settings>=2.16.4,<3",
+    "sqlalchemy>=2.1.10,<2.2",
+    # Windows'da zoneinfo uchun vaqt zonalari bazasi
+    "tzdata>=2026.6",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=9.2,<10", "ruff>=0.17.8,<0.18"]
