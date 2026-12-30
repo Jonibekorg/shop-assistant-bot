@@ -2,9 +2,11 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOP_TZ = ZoneInfo("Asia/Tashkent")
@@ -22,6 +24,18 @@ class Settings(BaseSettings):
 
     database_url: str
     test_database_url: str | None = None
+
+    # Migratsiya va testlar bularsiz ham ishlaydi, API esa bo'sh bo'lsa ishga tushmaydi.
+    api_secret: SecretStr = SecretStr("")
+    # NoDecode: qiymat JSON emas, "1,2" ko'rinishida yoziladi.
+    allowed_telegram_ids: Annotated[frozenset[int], NoDecode] = frozenset()
+
+    @field_validator("allowed_telegram_ids", mode="before")
+    @classmethod
+    def _split_ids(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
+        return value
 
 
 @lru_cache

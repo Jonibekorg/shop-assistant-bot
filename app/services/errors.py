@@ -13,7 +13,7 @@ class ProductNotFound(ShopError):
 
 class InvalidQuantity(ShopError):
     def __init__(self, quantity: int) -> None:
-        super().__init__(f"soni musbat bo'lishi kerak: {quantity}")
+        super().__init__(f"soni noto'g'ri: {quantity}")
         self.quantity = quantity
 
 
@@ -29,3 +29,21 @@ class PriceChanged(ShopError):
         super().__init__(f"narx o'zgargan: taklifda {proposed}, hozir {current}")
         self.proposed = proposed
         self.current = current
+
+
+class InvalidPrice(ShopError):
+    def __init__(self, price: int) -> None:
+        super().__init__(f"narx noto'g'ri: {price}")
+        self.price = price
+
+
+class SamePrice(ShopError):
+    def __init__(self, price: int) -> None:
+        super().__init__(f"narx allaqachon shunday: {price}")
+        self.price = price
+
+
+class ActionNotFound(ShopError):
+    def __init__(self, action_id: int) -> None:
+        super().__init__(f"taklif topilmadi: id={action_id}")
+        self.action_id = action_id
