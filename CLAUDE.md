@@ -47,5 +47,5 @@ Hozir `app/api/`, `app/db/`, `app/services/`, `migrations/`, `tests/` va `docs/`
 - Bitta chatda bitta bosqich. Kichik bo'laklarda yoz, har bo'lakdan keyin testlarni ishga tushir.
 - Model nomi va API usulini rasmiy hujjatdan tekshir.
 - Bosqich oxirida `docs/PROGRESS.md` ni yangila va qarorlar bo'yicha 3 ta savol ber.
-- Commit'dan oldin so'ra.
+- Commit'dan oldin so'ra. Bosqich o'z branch'ida commit qilinadi, keyin PR orqali `main` ga merge qilinadi; `main` ga to'g'ridan-to'g'ri yozilmaydi.
 - Docker faqat 6-bosqichda, kundalik ishda mahalliy PostgreSQL.
