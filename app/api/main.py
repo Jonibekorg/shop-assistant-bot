@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api import actions, messages
+from app.api import actions, health, messages
 from app.api.security import check_settings
 from app.config import Settings, get_settings
 from app.db.session import get_session_factory
@@ -53,4 +53,5 @@ def create_app(
     app.add_exception_handler(ShopError, _shop_error)
     app.include_router(actions.router)
     app.include_router(messages.router)
+    app.include_router(health.router)
     return app

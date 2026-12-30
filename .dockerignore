@@ -1,0 +1,9 @@
+# Hammasi chetda, image'ga faqat keraklisi kiradi: `.env` tasodifan tushib qolmasin.
+*
+!pyproject.toml
+!alembic.ini
+!app/
+!bot/
+!migrations/
+**/__pycache__/
+**/.env*

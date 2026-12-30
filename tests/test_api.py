@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 
 from app.api.main import create_app
@@ -233,3 +233,19 @@ def test_telegram_ids_are_read_from_environment(monkeypatch):
     monkeypatch.setenv("ALLOWED_TELEGRAM_IDS", "5, 7")
     monkeypatch.setenv("DATABASE_URL", "x")
     assert Settings(_env_file=None).allowed_telegram_ids == {5, 7}
+
+
+def test_health_needs_no_key_and_does_not_call_the_model(clean_engine, model):
+    app = create_app(make_settings(), sessionmaker(clean_engine), model)
+    response = TestClient(app).get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+    assert model.requests == []
+
+
+def test_health_fails_without_database(model):
+    dead = create_engine("postgresql+psycopg://x:x@127.0.0.1:1/x")
+    app = create_app(make_settings(), sessionmaker(dead), model)
+
+    assert TestClient(app).get("/health").status_code == 503
