@@ -1,6 +1,6 @@
 # Loyiha holati
 
-Joriy bosqich shu faylda ko'rsatiladi. 0 va 1-bosqichlar bajarilgan.
+Joriy bosqich shu faylda ko'rsatiladi. 0, 1 va 2-bosqichlar bajarilgan.
 
 ## Bosqichlar
 
@@ -8,8 +8,8 @@ Joriy bosqich shu faylda ko'rsatiladi. 0 va 1-bosqichlar bajarilgan.
 |---|---|---|
 | 0 | Reja, repo, skelet | tayyor |
 | 1 | Baza, migratsiya, namuna mahsulotlar, servislar | tayyor |
-| 2 | FastAPI va tasdiqlash (LLM'siz) | keyingi |
-| 3 | LLM va tool calling | kutilmoqda |
+| 2 | FastAPI va tasdiqlash (LLM'siz) | tayyor |
+| 3 | LLM va tool calling | keyingi |
 | 4 | Telegram bot | kutilmoqda |
 | 5 | Baholash | kutilmoqda |
 | 6 | Docker, CI, README, video | kutilmoqda |
@@ -40,6 +40,27 @@ Joriy bosqich shu faylda ko'rsatiladi. 0 va 1-bosqichlar bajarilgan.
 | O'lchami yo'q mahsulotda `size` bo'sh matn, `NULL` emas | `NULL` bo'lsa, `UNIQUE` takrorni ushlamaydi |
 | `find_products` mos kelganlarning hammasini qaytaradi, o'lcham aniq mos kelishi shart | Tanlash egasining ishi; "L" so'rovi "XL" ni topmasin |
 
+## 2-bosqich qarorlari (2026-12-30)
+
+| Qaror | Nega |
+|---|---|
+| Tasdiq natijasi (`failed`, `expired` ham) xato emas, 200 va `status` bilan qaytadi | Xato tranzaksiyani bekor qilsa, yangi holat ham yo'qolardi. Ikki marta bosish bir xil javob oladi |
+| Yakunlangan taklif o'zgarmaydi; bu tekshiruv muddatdan oldin turadi | Tasdiqlangan taklif keyin "muddati o'tgan" bo'lib ko'rinmasin |
+| Narx taklifida ham `unit_price` (eski narx) saqlanadi, tasdiqda solishtiriladi | Egasi "eski → yangi" ni tasdiqlagan. Bu yerda `UNIQUE` himoyasi yo'q, takrorni taklif holati to'xtatadi |
+| Taklifni faqat uni yaratgan ID tasdiqlaydi, boshqasiga 404 | Ruxsat etilgan ID'lar bir nechta bo'lishi mumkin |
+| Taklif muddati 15 daqiqa, `expired` tugma bosilganda yoziladi | Fon vazifasi kerak emas. Bosilmagan eski taklif bazada `pending` bo'lib qoladi |
+| Soni 100 000 tagacha, narx 1 mlrd so'mgacha, narx 0 bo'lmaydi | Chegara servisda: 3-bosqich tool'lari ham shundan o'tadi |
+| Commit yo'l ichida, javobdan oldin | Yozilmagan amalga "yozildi" deb javob ketmasin |
+| `API_SECRET` 32 belgidan qisqa yoki ID ro'yxati bo'sh bo'lsa, API ishga tushmaydi | Bo'sh kalit bo'sh sarlavhaga teng bo'lib qolardi |
+
+## API
+
+Har so'rovda `X-API-Secret` va `X-Telegram-Id` sarlavhalari kerak (401 va 403).
+
+- `POST /actions`: `{"type": "sale" | "restock", "product_id", "quantity"}` yoki `{"type": "price_change", "product_id", "new_price"}`.
+- `POST /actions/{id}/confirm`, `POST /actions/{id}/reject`.
+- Javob: `id`, `type`, `status`, `failure_reason`, `expires_at`, `text` (karta matni).
+
 ## Jadvallar
 
 - `products`: `name_uz`, `name_ru`, `size`, `color_uz`, `color_ru`, `price`, `stock`. Narx va qoldiq ≥ 0, variant takrorlanmaydi.
@@ -60,22 +81,23 @@ Pul `BIGINT` (so'm), vaqt `timestamptz`, hisobot kuni `Asia/Tashkent` bo'yicha.
 
 ## Test natijasi
 
-2026-12-30: `pytest` 43 ta test o'tdi (PostgreSQL 18, `shop_assistant_test`), `ruff check` va `ruff format --check` toza.
+2026-12-30: `pytest` 100 ta test o'tdi (PostgreSQL 18, `shop_assistant_test`), `ruff check` va `ruff format --check` toza.
 
-`FOR UPDATE` olib tashlansa, parallel sotuv testi yiqiladi. `populate_existing` olib tashlansa, eski qoldiq testi yiqiladi.
+`FOR UPDATE` olib tashlansa, parallel sotuv testi yiqiladi. `populate_existing` olib tashlansa, eski qoldiq testi yiqiladi. Taklif qulfida ham ikkalasi shunday tekshirildi: parallel tasdiq testlari yiqiladi.
 
 ## Ma'lum muammolar
 
 - `psql` PATH'da yo'q: `C:\Program Files\PostgreSQL\18\bin\psql.exe`.
 - `alembic check` `CHECK` cheklovidagi farqni sezmaydi: ular o'zgarsa, migratsiyani qo'lda yozish kerak.
 - Qidiruv so'zning lug'atdagi shakliga tayanadi: "белых футболок" yoki imlo xatosi topilmaydi. 3-bosqichda model so'zni asosiy shaklga keltirishi kerak, natija 5-bosqichda o'lchanadi.
+- Karta matni faqat o'zbekcha: ruscha yozgan egasiga ham o'zbekcha karta chiqadi.
 - Testlar bitta bazani tozalab ishlatadi: ikkita `pytest` ni bir paytda ishga tushirmang.
 
 ## Keyingi qadam
 
-2-bosqich: FastAPI, taklif yaratish, tasdiqlash, rad etish va muddat o'tishi (LLM'siz). Narxni o'zgartirish servisi ham shu yerda yoziladi.
+3-bosqich: Gemini, tool'lar va tool calling sikli, fake model bilan testlar, haqiqiy model bilan 5 ta so'rov.
 
-Oldindan kerak: `.env` ga `API_SECRET` (tasodifiy uzun matn) va `ALLOWED_TELEGRAM_IDS` yozish.
+Oldindan kerak: `.env` ga `GEMINI_API_KEY` yozish va AI Studio'dagi bepul limitlarni aytish. API'ni ishga tushirish uchun `API_SECRET` (kamida 32 belgi) va `ALLOWED_TELEGRAM_IDS` ham kerak.
 
 ## Keyinroq
 

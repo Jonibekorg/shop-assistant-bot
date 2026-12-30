@@ -10,15 +10,17 @@ requires-python = ">=3.12"
 # Kutubxonalar kerak bo'lgan bosqichda qo'shiladi.
 dependencies = [
     "alembic>=1.20.1,<2",
+    "fastapi>=0.170.4,<0.171",
     "psycopg[binary]>=3.3.11,<4",
     "pydantic-settings>=2.16.4,<3",
     "sqlalchemy>=2.1.10,<2.2",
     # Windows'da zoneinfo uchun vaqt zonalari bazasi
     "tzdata>=2026.6",
+    "uvicorn>=0.58,<0.59",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=9.2,<10", "ruff>=0.17.8,<0.18"]
+dev = ["httpx2>=2.18.4,<3", "pytest>=9.2,<10", "ruff>=0.17.8,<0.18"]
 
 [tool.setuptools.packages.find]
 include = ["app*", "bot*"]
