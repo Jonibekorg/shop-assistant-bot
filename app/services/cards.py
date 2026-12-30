@@ -1,5 +1,8 @@
 """Tasdiq kartasi va hisobot matni. Faqat bazadagi qatorlardan tuziladi, LLM matni ishlatilmaydi."""
 
+from collections.abc import Sequence
+from itertools import groupby
+
 from app.config import SHOP_TZ
 from app.db.models import ActionStatus, ActionType, PendingAction, Product
 from app.services.actions import FailureReason
@@ -7,6 +10,7 @@ from app.services.reports import ReportLine, SalesReport
 
 # Telegram xabari 4096 belgidan oshmasin.
 MAX_REPORT_LINES = 30
+MAX_OTHERS = 3
 
 _TITLES = {
     ActionType.SALE: "Sotuv",
@@ -23,15 +27,25 @@ def product_label(product: Product | ReportLine) -> str:
     return ", ".join(part for part in (product.name_uz, product.color_uz, product.size) if part)
 
 
-def action_card(action: PendingAction, product: Product) -> str:
-    """Taklif va uning holati. Summa taklifda saqlangan narxdan hisoblanadi."""
-    return "\n".join(
-        [
-            f"{_TITLES[ActionType(action.type)]}: {product_label(product)}",
-            _change_line(action),
-            _status_line(action, product),
-        ]
-    )
+def action_card(
+    action: PendingAction, product: Product, others: Sequence[PendingAction] = ()
+) -> str:
+    """Taklif va uning holati. Summa taklifda saqlangan narxdan hisoblanadi.
+
+    `others`: shu mahsulotga shu turdagi boshqa ochiq takliflar.
+    """
+    lines = [
+        f"{_TITLES[ActionType(action.type)]}: {product_label(product)}",
+        _change_line(action),
+        _status_line(action, product),
+    ]
+    if others:
+        changes = "; ".join(_change_line(other) for other in others[:MAX_OTHERS])
+        lines.append(
+            f"⚠️ Bu mahsulotga boshqa ochiq taklif ham bor: {changes}. "
+            "Tuzatayotgan bo'lsangiz, eskisini rad eting."
+        )
+    return "\n".join(lines)
 
 
 def report_text(report: SalesReport) -> str:
@@ -48,6 +62,34 @@ def report_text(report: SalesReport) -> str:
         lines.append(f"… va yana {hidden} xil mahsulot")
     total = f"Jami: {report.quantity} dona, {format_money(report.amount)}"
     return "\n".join([title, *lines, total])
+
+
+def stock_text(products: Sequence[Product]) -> str:
+    """Qoldiq va narxlar: nomi, rangi va narxi bir xil variantlar bitta qatorda.
+
+    Mahsulotlar nom va rang bo'yicha tartiblangan bo'lishi kerak.
+    """
+    if not products:
+        return "Ombor qoldig'i\nMahsulot yo'q."
+    groups = [
+        list(group)
+        for _, group in groupby(products, key=lambda p: (p.name_uz, p.color_uz, p.price))
+    ]
+    lines = [_stock_line(group) for group in groups[:MAX_REPORT_LINES]]
+    hidden = len(groups) - MAX_REPORT_LINES
+    if hidden > 0:
+        lines.append(f"… va yana {hidden} xil mahsulot, nomini yozib so'rang")
+    total = f"Jami: {sum(product.stock for product in products)} dona"
+    return "\n".join(["Ombor qoldig'i", *lines, total])
+
+
+def _stock_line(group: Sequence[Product]) -> str:
+    title = f"• {group[0].name_uz}, {group[0].color_uz}"
+    sizes = ", ".join(
+        f"{product.size} – {product.stock}" if product.size else str(product.stock)
+        for product in group
+    )
+    return f"{title}: {sizes} dona, {format_money(group[0].price)}"
 
 
 def _change_line(action: PendingAction) -> str:

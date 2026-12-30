@@ -21,7 +21,7 @@ from app.db.models import (
 from app.db.seed import seed_products
 from app.llm.base import AssistantText, LLMError, ModelReply, ToolCall, ToolResult, UserText
 from app.llm.fake import FakeModel
-from app.services.actions import confirm_action
+from app.services.actions import confirm_action, reject_action
 from app.services.reports import shop_today
 
 OWNER = 101
@@ -89,6 +89,7 @@ def test_no_tool_changes_products_sales_or_movements(ask, session):
             ("propose_sale", full | {"quantity": 2}),
             ("propose_restock", full | {"quantity": 5}),
             ("propose_price_change", full | {"new_price": 170_000}),
+            ("show_cards", {}),
         ),
         ModelReply(text="Tayyor"),
     )
@@ -229,6 +230,71 @@ def test_find_product_sums_stock_in_code(ask):
     assert (content["matches"], content["total_stock"]) == (3, 60)
 
 
+def test_whole_stock_is_listed_by_code(ask, session):
+    """Model "ro'yxat yuqorida" deydi, ro'yxatni esa egasiga kod ko'rsatishi kerak."""
+    reply, model = ask(
+        "Qoldiq",
+        calls(("find_product", {}), ("find_product", {"name": " "})),
+        ModelReply(text="Mana ombor qoldig'i."),
+    )
+    [report] = reply.reports
+    products = session.scalars(select(Product)).all()
+    shirts = [p for p in products if (p.name_uz, p.color_uz) == ("ko'ylak", "ko'k")]
+    sizes = ", ".join(f"{p.size} – {p.stock}" for p in sorted(shirts, key=lambda p: p.id))
+    assert len({p.price for p in shirts}) > 1  # narxi boshqa o'lcham alohida qatorda
+    assert all(f"{p.size} – {p.stock}" in report for p in shirts), sizes
+    assert all(p.name_uz in report for p in products)
+    assert report.endswith(f"Jami: {sum(p.stock for p in products)} dona")
+    assert "instruction" in results(model)[0][0]
+
+    # Bitta variant topilsa, model javobining o'zi yetadi.
+    reply, _ = ask("sharf qancha", calls(("find_product", {"name": "sharf"})), DONE)
+    assert reply.reports == ()
+
+
+def test_variants_of_one_product_are_listed_by_code(ask):
+    find = calls(("find_product", {"name": "ko'ylak"}))
+    for text in ("ko'ylaklarda nechta qoldiq qoldi", "Ro'yxat yo'qku, tashla"):
+        reply, _ = ask(text, find, ModelReply(text="Ro'yxat quyida:"))
+        [report] = reply.reports
+        assert "• ko'ylak, oq: M – 10, L – 6 dona, " in report
+        assert "sharf" not in report
+
+
+def test_stock_list_does_not_close_the_owners_request(ask, session):
+    """Ro'yxat sotuv haqidagi gapdan keyin chiqsa ham, "M" javobi unga bog'lanadi."""
+    ask(
+        "5 ta ko'k ko'ylak sotildi",
+        calls(("find_product", SHIRT)),
+        ModelReply(text="O'lchamini yozing."),
+    )
+    ask("M", sale(5, **SHIRT_M), DONE)
+    assert [a.quantity for a in pending(session)] == [5]
+
+
+def test_cards_are_shown_with_their_real_state(ask, session):
+    """Model tasdiqlangan sotuvni "yozilmadi" degan: holatni egasiga kod ko'rsatadi."""
+    [first] = ask("1 ta sharf sotildi", sale(1, name="sharf"), DONE)[0].action_ids
+    [second] = ask("yo'q, 2 ta", sale(2, name="sharf"), DONE)[0].action_ids
+    [other] = ask("1 ta kepka sotildi", sale(1, name="kepka"), DONE)[0].action_ids
+    ask("1 ta kepka sotildi", sale(1, name="kepka"), DONE, telegram_id=OWNER + 1)
+    confirm_action(session, telegram_id=OWNER, action_id=second)
+    # Tugmasi bosilmay muddati o'tgan karta ochiq bo'lib ko'rinmasin.
+    session.get(PendingAction, first).expires_at = datetime.now(UTC)
+    session.commit()
+
+    look = ModelReply(text="Kartalarga qarang")
+    reply, model = ask("yozildimi?", calls(("show_cards", {})), look)
+    assert reply.action_ids == (first, second, other)
+    assert [a.status for a in pending(session)][:3] == ["expired", "confirmed", "pending"]
+    assert "confirmed" not in json.dumps(results(model))
+
+    reply, _ = ask("sharf-chi?", calls(("show_cards", {"name": "sharf"})), look)
+    assert reply.action_ids == (first, second)
+    _, model = ask("kamar-chi?", calls(("show_cards", {"name": "kamar"})), look)
+    assert results(model)[0][0]["error"] == "no_recent_cards"
+
+
 def test_missing_variant_lists_what_exists(ask):
     _, model = ask(
         "yashil sviter bormi",
@@ -331,6 +397,60 @@ def test_proposal_is_remembered_as_unconfirmed(ask):
     owner, answer = request.system.splitlines()[-2:]
     assert "1 ta kepka sotildi" in owner
     assert "hali tasdiqlanmagan: sotuv, 1 dona: kepka, qora" in answer
+
+
+@pytest.mark.parametrize(
+    ("press", "state"),
+    [
+        (confirm_action, "tasdiqlangan va yozilgan"),
+        (reject_action, "rad etilgan"),
+        (None, "muddati o'tgan, yozilmagan"),
+    ],
+)
+def test_note_shows_the_current_state_of_the_card(ask, session, press, state):
+    [action_id] = ask("1 ta kepka sotildi", sale(1, name="kepka"), DONE)[0].action_ids
+    if press:
+        press(session, telegram_id=OWNER, action_id=action_id)
+    else:
+        # Tugma bosilmagan: bazada hali `pending`, lekin muddati o'tgan.
+        session.get(PendingAction, action_id).expires_at = datetime.now(UTC)
+    session.commit()
+
+    _, model = ask("1 ta kepka sotildi", sale(1, name="kepka"), DONE)
+    note = model.requests[0].system.splitlines()[-1]
+    assert f"ko'rsatildi: {state}: sotuv, 1 dona: kepka, qora" in note
+    assert "#" not in note
+    assert len(pending(session)) == 2
+
+
+def test_answer_about_a_shown_card_is_not_repeated_to_the_model(ask):
+    ask("1 ta kepka sotildi", sale(1, name="kepka"), DONE)
+    _, model = ask("yozildimi?", ModelReply(text="Qarang"))
+    assert DONE.text not in model.requests[0].system
+    assert "sotuv, 1 dona: kepka" in model.requests[0].system
+
+
+def test_note_with_a_card_and_a_report(ask):
+    today = shop_today().isoformat()
+    ask(
+        "1 ta kepka sotildi, hisobot ber",
+        calls(
+            ("sales_report", {"first_day": today, "last_day": today}),
+            ("propose_sale", {"name": "kepka", "quantity": 1}),
+        ),
+        DONE,
+    )
+    _, model = ask("salom", ModelReply(text="Salom"))
+    note = model.requests[0].system.splitlines()[-1]
+    assert f"ko'rsatildi: savdo hisoboti {today}" in note
+    assert "; hali tasdiqlanmagan: sotuv, 1 dona: kepka, qora" in note
+
+
+def test_owner_text_that_looks_like_a_note_is_not_touched(ask):
+    text = "(ilova: ko'rsatildi: #77 sotuv)"
+    ask(text, ModelReply(text="Tushunmadim"))
+    _, model = ask("salom", ModelReply(text="Salom"))
+    assert model.requests[0].messages[0] == UserText(text)
 
 
 def test_answered_question_leaves_the_conversation(ask):

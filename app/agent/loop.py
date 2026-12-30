@@ -4,16 +4,18 @@ Modelni kutish paytida bazada ochiq tranzaksiya yo'q: har bir tool, log va tarix
 qisqa tranzaksiyasida yoziladi.
 """
 
+import re
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import Row, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.agent.prompt import build_prompt
-from app.agent.tools import TOOL_SPECS, Outcome, Turn, run_tool
-from app.db.models import ChatMessage, RequestLog
+from app.agent.tools import STOCK_NOTE, TOOL_SPECS, Outcome, Turn, run_tool
+from app.db.models import ActionStatus, ChatMessage, RequestLog
 from app.llm.base import (
     AssistantText,
     ChatModel,
@@ -23,6 +25,7 @@ from app.llm.base import (
     ToolResult,
     UserText,
 )
+from app.services.actions import action_states
 from app.services.reports import shop_today
 
 MAX_STEPS = 6
@@ -34,6 +37,14 @@ HISTORY_AGE = timedelta(hours=1)
 
 # Tarixga kod qo'shadigan izoh shu bilan boshlanadi.
 NOTE_PREFIX = "(ilova:"
+_ACTION_NOTE = re.compile(r"(?:(?<=: )|(?<=; ))#(\d+) ")
+_STATES = {
+    ActionStatus.PENDING: "hali tasdiqlanmagan",
+    ActionStatus.CONFIRMED: "tasdiqlangan va yozilgan",
+    ActionStatus.REJECTED: "rad etilgan",
+    ActionStatus.EXPIRED: "muddati o'tgan, yozilmagan",
+    ActionStatus.FAILED: "tasdiqlangan, lekin yozilmagan",
+}
 
 UNFINISHED = "So'rovni oxirigacha bajara olmadim. Qisqaroq qilib qayta yozing."
 PARTIAL = "Hozircha tayyor bo'lgani shu. Yana so'raganingiz bo'lsa, qayta yozing."
@@ -162,10 +173,40 @@ def _load_history(
             .order_by(ChatMessage.id.desc())
             .limit(HISTORY_MESSAGES)
         ).all()
+        contents = _with_states(session, telegram_id, rows)
     return [
         UserText(content) if role == "user" else AssistantText(content)
-        for role, content in reversed(rows)
+        for role, content in reversed(contents)
     ]
+
+
+def _with_states(
+    session: Session, telegram_id: int, rows: Sequence[Row[tuple[str, str]]]
+) -> list[tuple[str, str]]:
+    """Izohdagi "#id" o'rniga taklifning hozirgi holatini qo'yadi.
+
+    Yozilgan paytdagi holat saqlansa, model tasdiqlangan kartani hali ochiq deb o'ylab,
+    xuddi shunday ikkinchi sotuvda tool chaqirmasdan "tugmani bosing" derdi.
+    """
+    # Egasining gapi va modelning matni tegilmaydi, faqat kod yozgan izoh.
+    parts = [
+        (role, *(content.partition(NOTE_PREFIX) if role == "assistant" else (content, "", "")))
+        for role, content in rows
+    ]
+    ids = {int(id) for *_, note in parts for id in _ACTION_NOTE.findall(note)}
+    states = action_states(session, telegram_id=telegram_id, action_ids=ids) if ids else {}
+
+    def state(match: re.Match[str]) -> str:
+        return f"{_STATES[states[int(match[1])]]}: "
+
+    return [
+        (role, answer + prefix + _ACTION_NOTE.sub(state, note))
+        for role, answer, prefix, note in parts
+    ]
+
+
+def _note_items(note: str) -> list[str]:
+    return note.strip().removeprefix("ko'rsatildi: ").split("; ")
 
 
 def _split_handled(
@@ -194,10 +235,16 @@ def _split_handled(
             speaker = "owner wrote" if isinstance(earlier, UserText) else "you answered"
             handled.append(f"{speaker}: {earlier.text!r}")
         messages.clear()
+        shown = f"app {note.strip().removesuffix(')')}"
         # Karta bilan birga savol ham berilgan bo'lsa, so'rovning bir qismi hali ochiq.
-        if "?" not in answer:
-            owner_words.clear()
-        handled.append(f"you answered: {answer.strip()!r}; app {note.strip().removesuffix(')')}")
+        if "?" in answer:
+            shown = f"you answered: {answer.strip()!r}; {shown}"
+        else:
+            # "Kartaga qarang" degan matn berilmaydi: model unga taqlid qilib, tool chaqirmaydi.
+            # Qoldiq ro'yxati esa so'rovni yakunlamaydi: undan keyin o'lcham aytilishi mumkin.
+            if not all(item.startswith(STOCK_NOTE) for item in _note_items(note)):
+                owner_words.clear()
+        handled.append(shown)
     return messages, handled, owner_words
 
 
@@ -206,7 +253,7 @@ def _save_history(
 ) -> None:
     lines = [answer] if answer else []
     if turn.notes:
-        lines.append(f"{NOTE_PREFIX} ko'rsatildi, hali tasdiqlanmagan: {'; '.join(turn.notes)})")
+        lines.append(f"{NOTE_PREFIX} ko'rsatildi: {'; '.join(turn.notes)})")
     with session_factory.begin() as session:
         for role, content in (("user", text), ("assistant", "\n".join(lines))):
             session.add(ChatMessage(telegram_id=turn.telegram_id, role=role, content=content))
