@@ -79,3 +79,15 @@ def test_seed_movements_match_stock(catalog):
     )
     for product in catalog.scalars(select(Product)):
         assert ledger.get(product.id, 0) == product.stock
+
+
+def test_cyrillic_size_letters_match(catalog):
+    assert {p.size for p in find_products(catalog, name="ko'ylak", size="хл")} == {"XL"}
+    assert {p.size for p in find_products(catalog, name="ko'ylak", size="М")} == {"M"}
+
+
+def test_cyrillic_uzbek_is_found(catalog):
+    [shirt] = find_products(catalog, name="Кўйлак", color="кўк", size="М")
+    assert (shirt.name_uz, shirt.color_uz) == ("ko'ylak", "ko'k")
+    assert len(find_products(catalog, name="футболка", color="оқ")) == 3
+    assert len(find_products(catalog, name="жинси шим", color="қора")) == 1

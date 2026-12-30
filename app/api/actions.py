@@ -61,19 +61,22 @@ class ActionOut(BaseModel):
     text: str
 
 
+def action_out(session: Session, action: PendingAction) -> ActionOut:
+    product = session.get_one(Product, action.product_id)
+    return ActionOut(
+        id=action.id,
+        type=action.type,
+        status=action.status,
+        failure_reason=action.failure_reason,
+        expires_at=action.expires_at,
+        text=action_card(action, product),
+    )
+
+
 def _run(request: Request, operation: Callable[[Session], PendingAction]) -> ActionOut:
     """Amal bitta tranzaksiyada bajariladi va javobdan oldin commit qilinadi."""
     with request.app.state.session_factory.begin() as session:
-        action = operation(session)
-        product = session.get_one(Product, action.product_id)
-        return ActionOut(
-            id=action.id,
-            type=action.type,
-            status=action.status,
-            failure_reason=action.failure_reason,
-            expires_at=action.expires_at,
-            text=action_card(action, product),
-        )
+        return action_out(session, operation(session))
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

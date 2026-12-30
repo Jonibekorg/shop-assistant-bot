@@ -67,6 +67,31 @@ def propose_price_change(
     return _propose(session, telegram_id, ActionType.PRICE_CHANGE, product, new_price=new_price)
 
 
+def find_open_action(
+    session: Session, *, telegram_id: int, type: ActionType, product: Product, **fields: int
+) -> PendingAction | None:
+    """Shu egasining hali tasdiqlanmagan, aynan shunday taklifi.
+
+    Narxi eskirgan sotuv yoki narx taklifi hisobga olinmaydi: u tasdiqda baribir yozilmaydi.
+    Kirim esa narxni tekshirmaydi, shuning uchun narx o'zgarsa ham kuchda.
+    """
+    if type != ActionType.RESTOCK:
+        fields["unit_price"] = product.price
+    return session.scalar(
+        select(PendingAction)
+        .filter_by(
+            telegram_id=telegram_id,
+            type=type,
+            product_id=product.id,
+            status=ActionStatus.PENDING,
+            **fields,
+        )
+        .where(PendingAction.expires_at > datetime.now(UTC))
+        .order_by(PendingAction.id)
+        .limit(1)
+    )
+
+
 def confirm_action(session: Session, *, telegram_id: int, action_id: int) -> PendingAction:
     """Taklifni bajaradi. Yakunlangan taklif o'zgarmaydi, shuning uchun qayta bosish zararsiz."""
     action = _lock_open_action(session, telegram_id, action_id)

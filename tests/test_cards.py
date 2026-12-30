@@ -1,9 +1,10 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
 from app.db.models import PendingAction, Product
-from app.services.cards import action_card
+from app.services.cards import MAX_REPORT_LINES, action_card, report_text
+from app.services.reports import ReportLine, SalesReport
 
 
 def card(product=None, **action):
@@ -52,3 +53,13 @@ def test_restock_and_price_change():
 )
 def test_status_line(fields, text):
     assert text in card(**fields)[-1]
+
+
+def test_long_report_is_shortened_but_total_is_full():
+    line = ReportLine(1, "kepka", "кепка", "", "qora", "чёрный", quantity=1, amount=1000)
+    day = date(2026, 12, 30)
+    text = report_text(SalesReport(day, day, (line,) * (MAX_REPORT_LINES + 5)))
+    assert text.startswith("Savdo hisoboti: 30.12.2026\n• kepka, qora: 1 dona, 1 000 so'm")
+    assert "yana 5 xil mahsulot" in text
+    assert text.endswith("Jami: 35 dona, 35 000 so'm")
+    assert "savdo bo'lmagan" in report_text(SalesReport(day, day, ()))

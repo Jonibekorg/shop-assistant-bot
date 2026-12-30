@@ -1,8 +1,12 @@
-"""Tasdiq kartasi matni. Faqat bazadagi qatorlardan tuziladi, LLM matni ishlatilmaydi."""
+"""Tasdiq kartasi va hisobot matni. Faqat bazadagi qatorlardan tuziladi, LLM matni ishlatilmaydi."""
 
 from app.config import SHOP_TZ
 from app.db.models import ActionStatus, ActionType, PendingAction, Product
 from app.services.actions import FailureReason
+from app.services.reports import ReportLine, SalesReport
+
+# Telegram xabari 4096 belgidan oshmasin.
+MAX_REPORT_LINES = 30
 
 _TITLES = {
     ActionType.SALE: "Sotuv",
@@ -15,7 +19,7 @@ def format_money(amount: int) -> str:
     return f"{amount:,}".replace(",", " ") + " so'm"
 
 
-def product_label(product: Product) -> str:
+def product_label(product: Product | ReportLine) -> str:
     return ", ".join(part for part in (product.name_uz, product.color_uz, product.size) if part)
 
 
@@ -28,6 +32,22 @@ def action_card(action: PendingAction, product: Product) -> str:
             _status_line(action, product),
         ]
     )
+
+
+def report_text(report: SalesReport) -> str:
+    first, last = (f"{day:%d.%m.%Y}" for day in (report.first_day, report.last_day))
+    title = f"Savdo hisoboti: {first if first == last else f'{first} – {last}'}"
+    if not report.lines:
+        return f"{title}\nBu davrda savdo bo'lmagan."
+    lines = [
+        f"• {product_label(line)}: {line.quantity} dona, {format_money(line.amount)}"
+        for line in report.lines[:MAX_REPORT_LINES]
+    ]
+    hidden = len(report.lines) - MAX_REPORT_LINES
+    if hidden > 0:
+        lines.append(f"… va yana {hidden} xil mahsulot")
+    total = f"Jami: {report.quantity} dona, {format_money(report.amount)}"
+    return "\n".join([title, *lines, total])
 
 
 def _change_line(action: PendingAction) -> str:

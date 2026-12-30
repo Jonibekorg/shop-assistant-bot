@@ -8,6 +8,8 @@ from sqlalchemy.orm import sessionmaker
 from app.api.main import create_app
 from app.config import Settings
 from app.db.models import PendingAction, Product, Sale
+from app.llm.base import LLMError, ModelReply, ToolCall
+from app.llm.fake import FakeModel
 
 SECRET = "test-kalit-" + "x" * 32
 OWNER, PARTNER, STRANGER = 101, 102, 999
@@ -24,8 +26,13 @@ def headers(telegram_id=OWNER, secret=SECRET):
 
 
 @pytest.fixture
-def client(clean_engine):
-    app = create_app(make_settings(), sessionmaker(clean_engine))
+def model():
+    return FakeModel()
+
+
+@pytest.fixture
+def client(clean_engine, model):
+    app = create_app(make_settings(), sessionmaker(clean_engine), model)
     return TestClient(app, headers=headers())
 
 
@@ -132,7 +139,9 @@ def test_unknown_action(client, action_id):
         (headers("abc"), 403),
     ],
 )
-def test_every_route_checks_secret_and_telegram_id(client, make_product, propose, sent, code):
+def test_every_route_checks_secret_and_telegram_id(
+    client, model, make_product, propose, sent, code
+):
     product = make_product()
     body = {"type": "sale", "product_id": product.id, "quantity": 1}
     action_id = propose(**body)["id"]
@@ -141,6 +150,8 @@ def test_every_route_checks_secret_and_telegram_id(client, make_product, propose
     assert client.post("/actions", json=body, headers=sent).status_code == code
     for press in ("confirm", "reject"):
         assert client.post(f"/actions/{action_id}/{press}", headers=sent).status_code == code
+    assert client.post("/messages", json={"text": "salom"}, headers=sent).status_code == code
+    assert model.requests == []
 
 
 def test_other_allowed_user_cannot_decide(client, make_product, propose):
@@ -155,7 +166,49 @@ def test_other_allowed_user_cannot_decide(client, make_product, propose):
 )
 def test_api_does_not_start_unprotected(clean_engine, fields):
     with pytest.raises(RuntimeError):
-        create_app(make_settings(**fields), sessionmaker(clean_engine))
+        create_app(make_settings(**fields), sessionmaker(clean_engine), FakeModel())
+
+
+def test_api_does_not_start_without_model_key(clean_engine):
+    with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
+        create_app(make_settings(), sessionmaker(clean_engine))
+
+
+def test_message_returns_card_that_can_be_confirmed(client, session, model, make_product):
+    product = make_product(stock=10, price=150_000)
+    arguments = {"name": "ko'ylak", "color": "ko'k", "size": "M", "quantity": 2}
+    model.replies = [
+        ModelReply(tool_calls=(ToolCall("c1", "propose_sale", arguments),)),
+        ModelReply(text="Kartani tekshiring."),
+    ]
+
+    response = client.post("/messages", json={"text": "2 ta ko'k ko'ylak M sotildi"})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["text"], body["reports"]) == ("Kartani tekshiring.", [])
+    [action] = body["actions"]
+    assert action["status"] == "pending"
+    assert "300 000 so'm" in action["text"]
+    session.refresh(product)
+    assert product.stock == 10
+
+    assert client.post(f"/actions/{action['id']}/confirm").json()["status"] == "confirmed"
+    session.refresh(product)
+    assert product.stock == 8
+
+
+def test_model_failure_is_503(client, model):
+    model.replies = [LLMError("RateLimitError (status=429)")]
+    response = client.post("/messages", json={"text": "salom"})
+    assert response.status_code == 503
+    assert "429" not in response.text
+
+
+@pytest.mark.parametrize("text", ["", "   ", "a" * 1001, "a\x00b", None])
+def test_bad_messages_never_reach_the_model(client, model, text):
+    assert client.post("/messages", json={"text": text}).status_code == 422
+    assert model.requests == []
 
 
 def test_telegram_ids_are_read_from_environment(monkeypatch):
