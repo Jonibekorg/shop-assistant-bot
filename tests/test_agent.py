@@ -523,3 +523,16 @@ def test_card_shown_again_also_leaves_the_conversation(ask):
         ask("1 ta kepka sotildi", sale(1, name="kepka"), ModelReply(text=""))
     _, model = ask("salom", ModelReply(text="Salom"))
     assert model.requests[0].messages == (UserText("salom"),)
+
+
+def test_misspelled_name_returns_hint_but_no_card(ask, session):
+    """Kod o'xshash nomni faqat aytadi, taklifni model yangi chaqiruv bilan yaratadi."""
+    reply, model = ask(
+        "2 ta qora kepke sotldi",
+        calls(("propose_sale", {"name": "kepke", "color": "qora", "quantity": 2})),
+        ModelReply(text="Kepkami?"),
+    )
+    [(content, is_error)] = results(model)
+    assert is_error and content["error"] == "not_found"
+    assert "kepka" in content["similar_names"]
+    assert reply.action_ids == () and pending(session) == []

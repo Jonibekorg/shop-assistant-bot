@@ -3,7 +3,7 @@ from sqlalchemy import func, select
 
 from app.db.models import Product, StockMovement
 from app.db.seed import PRODUCTS, seed_products
-from app.services.catalog import find_products
+from app.services.catalog import find_products, similar_names
 
 
 @pytest.fixture
@@ -91,3 +91,22 @@ def test_cyrillic_uzbek_is_found(catalog):
     assert (shirt.name_uz, shirt.color_uz) == ("ko'ylak", "ko'k")
     assert len(find_products(catalog, name="футболка", color="оқ")) == 3
     assert len(find_products(catalog, name="жинси шим", color="қора")) == 1
+
+
+@pytest.mark.parametrize(
+    ("typo", "expected"),
+    [
+        ("kepke", "kepka"),
+        ("кепкы", "кепка"),
+        ("футболок", "футболка"),
+        ("кепке", "kepka"),
+        ("krossovka", None),
+        ("кроссовки", None),
+        ("paypoq", None),
+        ("", None),
+    ],
+)
+def test_similar_names(session, typo, expected):
+    seed_products(session)
+    found = similar_names(session, typo)
+    assert (expected in found) if expected else found == []

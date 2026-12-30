@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from sqlalchemy import make_url
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOP_TZ = ZoneInfo("Asia/Tashkent")
@@ -43,6 +44,16 @@ class Settings(AccessSettings):
 
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-3.1-flash-lite"
+
+
+def require_test_database(settings: Settings) -> str:
+    """Test va baholash jadvallarni tozalaydi: asosiy bazaga hech qachon ulanmasin."""
+    if not settings.test_database_url:
+        raise ValueError("TEST_DATABASE_URL .env da yozilmagan")
+    name = make_url(settings.test_database_url).database or ""
+    if not name.endswith("_test") or name == make_url(settings.database_url).database:
+        raise ValueError("Test bazasining nomi `_test` bilan tugashi kerak")
+    return settings.test_database_url
 
 
 @lru_cache
