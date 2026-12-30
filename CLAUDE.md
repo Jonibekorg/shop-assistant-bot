@@ -26,13 +26,14 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn app.api.main:create_app --factory
 .\.venv\Scripts\python.exe -m bot
 .\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m evals --save NOM
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format .
 ```
 
 ## Tuzilma
 
-Hozir `app/agent/`, `app/api/`, `app/db/`, `app/llm/`, `app/services/`, `bot/`, `migrations/`, `tests/` va `docs/` bor, qolgani o'z bosqichida ochiladi.
+Hozir `app/agent/`, `app/api/`, `app/db/`, `app/llm/`, `app/services/`, `bot/`, `evals/`, `migrations/`, `tests/` va `docs/` bor, qolgani o'z bosqichida ochiladi.
 
 - `app/api/`: FastAPI yo'llari
 - `app/agent/`: tool'lar va tool calling sikli (LangChain'siz)
@@ -41,7 +42,7 @@ Hozir `app/agent/`, `app/api/`, `app/db/`, `app/llm/`, `app/services/`, `bot/`, 
 - `app/db/`: jadval modellari, ulanish, namuna mahsulotlar
 - `bot/`: aiogram, faqat API bilan gaplashadi
 - `migrations/`: Alembic
-- `evals/`: baholash to'plami
+- `evals/`: haqiqiy modelni baholash (limit sarflaydi, test bazasini tozalaydi: `pytest` bilan birga yurgizma). `--holdout` savollariga prompt'ni moslama
 
 ## Ish tartibi
 

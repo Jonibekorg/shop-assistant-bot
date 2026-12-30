@@ -1,6 +1,7 @@
 """Mahsulot qidirish. Bir nechta mos kelsa, hammasi qaytadi: tanlash egasining ishi."""
 
 from collections.abc import Sequence
+from difflib import get_close_matches
 
 from sqlalchemy import ColumnElement, Text, func, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
@@ -38,6 +39,26 @@ def _contains(column: InstrumentedAttribute[str], value: str) -> ColumnElement[b
     """Katta-kichik harf va "ё"/"е" farqisiz qisman moslik ("черный" "чёрный" ni topadi)."""
     folded = func.replace(func.lower(column), "ё", "е", type_=Text)
     return folded.contains(value.lower().replace("ё", "е"), autoescape=True)
+
+
+# "kepke" va "kepka" o'xshashligi 0.8, "krossovka" va "kurtka" niki 0.53.
+SIMILARITY = 0.7
+
+
+def similar_names(session: Session, name: str) -> list[str]:
+    """Imlo xatosi bo'lishi mumkin bo'lgan nomlar. Faqat taxmin: mahsulot tanlanmaydi."""
+    names = {
+        normalize_text(value).lower()
+        for row in session.execute(select(Product.name_uz, Product.name_ru).distinct())
+        for value in row
+    }
+    asked = normalize_text(name).lower()
+    close = [
+        match
+        for word in dict.fromkeys((asked, to_latin(asked)))
+        for match in get_close_matches(word, sorted(names), n=3, cutoff=SIMILARITY)
+    ]
+    return list(dict.fromkeys(close))
 
 
 def find_products(

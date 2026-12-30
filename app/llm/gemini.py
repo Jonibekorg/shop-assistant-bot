@@ -26,18 +26,19 @@ RETRY_ERRORS = {"APITimeoutError", "APIConnectionError"}
 RETRY_STATUS_CODES = [500, 502, 503, 504]
 
 
+def http_options() -> types.HttpOptions:
+    return types.HttpOptions(
+        timeout=TIMEOUT_MS,
+        retry_options=types.HttpRetryOptions(
+            attempts=2, max_delay=4, http_status_codes=RETRY_STATUS_CODES
+        ),
+    )
+
+
 class GeminiModel:
     def __init__(self, *, api_key: str, model: str, client: Any = None) -> None:
         self._model = model
-        self._client = client or genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(
-                timeout=TIMEOUT_MS,
-                retry_options=types.HttpRetryOptions(
-                    attempts=2, max_delay=4, http_status_codes=RETRY_STATUS_CODES
-                ),
-            ),
-        )
+        self._client = client or genai.Client(api_key=api_key, http_options=http_options())
 
     def generate(
         self, *, system: str, messages: Sequence[Message], tools: Sequence[ToolSpec]

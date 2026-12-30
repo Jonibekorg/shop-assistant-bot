@@ -6,10 +6,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, create_engine, make_url, text
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session
 
-from app.config import ROOT, get_settings
+from app.config import ROOT, get_settings, require_test_database
 from app.db.models import (
     ActionType,
     Base,
@@ -22,14 +22,10 @@ from app.db.models import (
 
 @pytest.fixture(scope="session")
 def database_url() -> str:
-    settings = get_settings()
-    if not settings.test_database_url:
-        pytest.exit("TEST_DATABASE_URL .env da yozilmagan", returncode=1)
-    name = make_url(settings.test_database_url).database or ""
-    # Testlar jadvallarni tozalaydi: asosiy bazaga hech qachon ulanmasin.
-    if not name.endswith("_test") or name == make_url(settings.database_url).database:
-        pytest.exit("Test bazasining nomi `_test` bilan tugashi kerak", returncode=1)
-    return settings.test_database_url
+    try:
+        return require_test_database(get_settings())
+    except ValueError as error:
+        pytest.exit(str(error), returncode=1)
 
 
 @pytest.fixture(scope="session")

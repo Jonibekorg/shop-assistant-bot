@@ -19,7 +19,7 @@ from app.db.models import ActionType, PendingAction, Product
 from app.llm.base import ToolSpec
 from app.services import actions
 from app.services.cards import product_label, report_text, stock_text
-from app.services.catalog import find_products
+from app.services.catalog import find_products, similar_names
 from app.services.errors import InsufficientStock, SamePrice, ShopError
 from app.services.reports import sales_report
 
@@ -147,6 +147,13 @@ def _find_product(session: Session, turn: Turn, args: FindProduct) -> Outcome:
 
 def _not_found(session: Session, name: str) -> Outcome:
     same_name = find_products(session, name=name) if name.strip() else []
+    if not same_name and (similar := similar_names(session, name)):
+        return _error(
+            "not_found",
+            similar_names=similar,
+            instruction="If the owner clearly misspelled one of similar_names, call the tool again"
+            " with that name. Otherwise ask the owner which product they mean.",
+        )
     return _error("not_found", other_variants=_variants(same_name))
 
 

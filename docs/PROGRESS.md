@@ -1,6 +1,6 @@
 # Loyiha holati
 
-Joriy bosqich shu faylda ko'rsatiladi. 0, 1, 2, 3 va 4-bosqichlar bajarilgan.
+Joriy bosqich shu faylda ko'rsatiladi. 0-5-bosqichlar bajarilgan.
 
 ## Bosqichlar
 
@@ -11,8 +11,8 @@ Joriy bosqich shu faylda ko'rsatiladi. 0, 1, 2, 3 va 4-bosqichlar bajarilgan.
 | 2 | FastAPI va tasdiqlash (LLM'siz) | tayyor |
 | 3 | LLM va tool calling | tayyor |
 | 4 | Telegram bot | tayyor |
-| 5 | Baholash | keyingi |
-| 6 | Docker, CI, README, video | kutilmoqda |
+| 5 | Baholash | tayyor |
+| 6 | Docker, CI, README, video | keyingi |
 
 ## Qarorlar (2026-12-29, egasi tasdiqlagan)
 
@@ -90,6 +90,19 @@ Joriy bosqich shu faylda ko'rsatiladi. 0, 1, 2, 3 va 4-bosqichlar bajarilgan.
 | Karta chiqqan javobning matni keyingi so'rovda modelga berilmaydi (savoldan tashqari) | Model "kartaga qarang" degan o'z javobiga taqlid qilib, tool chaqirmasdi |
 | Test: soxta Telegram (`aiogram.test`) → haqiqiy bot → haqiqiy API → test bazasi | Butun yo'l tekshiriladi. `aiogram.test` hali barqaror emas, shuning uchun versiya `<3.35` |
 
+## 5-bosqich qarorlari (2026-12-30)
+
+| Qaror | Nega |
+|---|---|
+| Baholash botning o'z yo'lidan yuradi: `handle_message`, test bazasi, haqiqiy model | Alohida sikl yozilsa, boshqa narsa o'lchangan bo'lardi |
+| Tool va argument model chaqiruvidan, karta bazadan olinadi | Himoya kodi modelning taxminini to'xtatsa, bu taxmin baribir ko'rinsin |
+| Argument matni emas, u topgan mahsulotlar solishtiriladi | "рубашка" ham, "ko'ylak" ham to'g'ri |
+| Model javob bermasa, savol "o'lchanmadi" bo'ladi | Timeout modelning noto'g'ri tanlovi emas, lekin yashirilmaydi ham |
+| Kesh SDK mijozi o'rnida, kaliti butun so'rov; repoga kirmaydi | Prompt yoki tool o'zgarsa, eski javob ishlatilmaydi |
+| Baholashda sana doim 2026-12-30 (`today` parametri) | Prompt'da sana bor: kesh va "kecha" ning javobi har kuni eskirardi |
+| O'zbekcha va ruscha to'plam bir xil tuzilgan, 16 ta savol yopiq | Tillar solishtiriladi; prompt yopiq savollarga moslanmagan |
+| Mahsulot topilmasa, kod o'xshash nomlarni modelga aytadi, o'zi tanlamaydi | Imlo xatosida yordam beradi, tanlov baribir karta orqali egasida qoladi |
+
 ## API
 
 Har so'rovda `X-API-Secret` va `X-Telegram-Id` sarlavhalari kerak (401 va 403).
@@ -121,7 +134,7 @@ Pul `BIGINT` (so'm), vaqt `timestamptz`, hisobot kuni `Asia/Tashkent` bo'yicha.
 
 ## Test natijasi
 
-2026-12-30: `pytest` 203 ta test o'tdi (PostgreSQL 18, `shop_assistant_test`), `ruff check` va `ruff format --check` toza.
+2026-12-30: `pytest` 235 ta test o'tdi (PostgreSQL 18, `shop_assistant_test`), `ruff check` va `ruff format --check` toza.
 
 `FOR UPDATE` olib tashlansa, parallel sotuv testi yiqiladi. `populate_existing` olib tashlansa, eski qoldiq testi yiqiladi. Taklif qulfida ham ikkalasi shunday tekshirildi: parallel tasdiq testlari yiqiladi.
 
@@ -137,25 +150,49 @@ Telefonda sinaldi (haqiqiy bot, asosiy baza): sotuv va tasdiq, rad etish, o'lcha
 
 Sinovda topilib tuzatildi: takroriy karta, tool'siz "tugmani bosing" javobi, tarix izohining egasiga ko'rinishi, ruschaga o'zbekcha javob, uzilishda qayta urinilmasligi.
 
+### Baholash (2026-12-30, `gemini-3.1-flash-lite`, har savol bir marta)
+
+| To'plam | O'zbekcha | Ruscha | Jami |
+|---|---|---|---|
+| Ochiq, boshlang'ich | 16/17 | 16/17 | 32/34 (94%) |
+| Ochiq, tuzatishdan keyin | 17/17 | 17/17 | 34/34 (100%) |
+| Yopiq, bir marta | 8/8 | 8/8 | 16/16 (100%) |
+
+Yopiq to'plamda tool 12/12, argumentlar 10/10, kerakli savol 4/4, noto'g'ri karta 0/16. To'liq natija va javoblar: `evals/results/`.
+
+Bu sonlar nimani o'lchamaydi:
+- "To'g'ri" degani tool, argument, savol va karta to'g'ri degani. Javob matnining sifati va tili baholanmagan: ruscha javob berilgan "камар сотилди" ham, tugayotgan mahsulotlarni noaniq aytgan "nimalar tugayapti?" ham ✅ olgan.
+- Yopiq to'plam 14 toifadan 8 tasini qamraydi. Narx, ikki mahsulot, qoldiq yetmasligi, savolga javob, yo'q mahsulot va karta holati faqat ochiq savollarda bor. Demak, "оформляю" qoidasi o'zi yozilgan savolda tekshirilgan, xolos.
+
+Boshlang'ich xatolar:
+- "2 ta qora kepke sotldi": model nomni tuzatmadi, mahsulot topilmadi. Tuzatish: o'xshash nomlar. Qayta o'lchashda model nomni o'zi tuzatdi, ya'ni bu yordam haqiqiy modelda hali ishga tushmagan, faqat testda tekshirilgan.
+- "продали 5 зелёных курток XL": model tool chaqirmasdan "оформляю продажу" dedi. Tuzatish: prompt qoidasi.
+
+Bu 100% ni ehtiyot bo'lib o'qish kerak: to'plam kichik (yopiqda bitta savol tilga 12,5 foiz) va savollar bir marta so'ralgan. Tuzatish sababmi yoki model shu safar boshqacha javob berdimi, bitta o'lchov ajrata olmaydi. Savollarni egasi emas, Claude yozgan.
+
 ## Ma'lum muammolar
+
+- Kirillcha o'zbekchaga ruscha javob chiqishi mumkin: "камар сотилди" ga "Сколько ремней было продано?" dedi. Yopiq savol bo'lgani uchun tuzatilmadi. Baholovchi javob tilini tekshirmaydi, bu qo'lda o'qib topildi.
+- Model tool chaqirmasdan "rasmiylashtiryapman" deyishi mumkin: buni faqat prompt ushlaydi, kod emas.
+- Boshlang'ich o'lchovda 34 tadan 3 ta savol timeout tufayli javobsiz qoldi, ikkinchi o'lchovda ham qayta so'rash kerak bo'ldi. Qayta so'ralganda hammasi o'tdi. Ochiq natija fayllaridagi "yangi so'rovlar" soni shu oxirgi urinishniki, to'liq o'lchovniki emas (u 60-70 ta).
 
 - Gemini bepul tarifida ayrim so'rovlar javobsiz qoladi. Bir marta qayta urinish yordam beradi, lekin ikkalasi ham osilsa, egasi 30 soniyadan keyin 503 oladi.
 - Egasi sonini tuzatsa, ikkala karta ham ochiq qoladi. Yangisida ogohlantirish bor, lekin ikkalasini tasdiqlash mumkin.
 - O'lchamli mahsulotda "yo'q, 2 ta" deb tuzatilsa, bot o'lchamni qayta so'rashi mumkin: karta chiqqach, oldingi gap yopilgan sanaladi. Haqiqiy modelda faqat bir variantli sharf bilan sinalgan.
 - "Nimalar tugayapti?" savolida ro'yxat to'g'ri chiqadi, lekin model matnda qoldig'i 0 bo'lgan qizil futbolkani aytmadi.
 - Bot o'chirilsa, shu paytda javobi kutilayotgan xabar yo'qoladi: uni qayta yozish kerak. Yaratilgan taklif bazada qoladi.
-- Model "чёрных джинсов" ni "джинса" deb yuborib, mahsulotni topmadi. Bunday xatolar 5-bosqichda o'lchanadi.
+- Model avval "чёрных джинсов" ni "джинса" deb yuborgan edi. 5-bosqichda ikkala o'lchovda ham to'g'ri topdi.
 - `psql` PATH'da yo'q: `C:\Program Files\PostgreSQL\18\bin\psql.exe`.
 - `alembic check` `CHECK` cheklovidagi farqni sezmaydi: ular o'zgarsa, migratsiyani qo'lda yozish kerak.
-- Qidiruv so'zning lug'atdagi shakliga tayanadi: "белых футболок" yoki imlo xatosi topilmaydi. 3-bosqichda model so'zni asosiy shaklga keltirishi kerak, natija 5-bosqichda o'lchanadi.
+- Qidiruv so'zning lug'atdagi shakliga tayanadi: "белых футболок" yoki imlo xatosi topilmaydi. So'zni model asosiy shaklga keltiradi, bo'lmasa kod o'xshash nomlarni aytadi.
 - Karta va hisobot matni faqat o'zbekcha: ruscha yozgan egasiga ham o'zbekcha chiqadi.
-- Kod mahsulot nomini tekshirmaydi: egasi "shim" desa va model "jinsi shim" deb yuborsa, taxmin o'tib ketishi mumkin. Soni aytilmagani ham faqat prompt bilan ushlanadi. 5-bosqichda o'lchanadi.
+- Kod mahsulot nomini tekshirmaydi: egasi "shim" desa va model "jinsi shim" deb yuborsa, taxmin o'tib ketishi mumkin. Soni aytilmagani ham faqat prompt bilan ushlanadi. Baholashda bunday taxmin chiqmadi: noaniq va sonsiz 10 ta savolning hammasida so'radi.
 - `text` ni model yozadi: "yozildi" deb yuborishi nazariy jihatdan mumkin, haqiqiy holat kartada.
 - Testlar bitta bazani tozalab ishlatadi: ikkita `pytest` ni bir paytda ishga tushirmang.
 
 ## Keyingi qadam
 
-5-bosqich: baholash to'plami (`evals/`). 40-50 ta so'rov, o'zbekcha va ruscha teng, natija har til bo'yicha alohida. Savollarning bir qismi oxirigacha alohida saqlanadi, javoblar keshlanadi: bepul limit kuniga taxminan 500 ta so'rov.
+6-bosqich: Docker Compose, CI, inglizcha README, 2 daqiqalik video. CI'da haqiqiy model chaqirilmaydi: kalit yo'q, kesh repoga kirmaydi.
 
 ## Keyinroq
 

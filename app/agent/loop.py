@@ -8,7 +8,7 @@ import re
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import Row, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -60,14 +60,22 @@ class AgentReply:
 
 
 def handle_message(
-    session_factory: sessionmaker[Session], model: ChatModel, *, telegram_id: int, text: str
+    session_factory: sessionmaker[Session],
+    model: ChatModel,
+    *,
+    telegram_id: int,
+    text: str,
+    today: date | None = None,
 ) -> AgentReply:
-    """Xabarga javob beradi. Hech narsa tayyor bo'lmasdan model ishlamasa, `LLMError` chiqadi."""
+    """Xabarga javob beradi. Hech narsa tayyor bo'lmasdan model ishlamasa, `LLMError` chiqadi.
+
+    `today` faqat baholashda beriladi: sana o'zgarsa, kesh va kutilgan davrlar eskiradi.
+    """
     history = _load_history(session_factory, telegram_id)
     past, handled, owner_words = _split_handled(history)
     turn = Turn(telegram_id, owner_words=[*owner_words, text])
     messages: list[Message] = [*past, UserText(text)]
-    system = build_prompt(shop_today(), handled)
+    system = build_prompt(today or shop_today(), handled)
 
     answer = _run_steps(session_factory, model, turn, system, messages, text)
     if answer is None:
