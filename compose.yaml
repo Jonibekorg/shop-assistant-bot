@@ -1,0 +1,78 @@
+# Ishga tushirish: docker compose up --build
+# Qiymatlar .env dan olinadi, lekin har servisga faqat o'ziga keraklisi beriladi.
+name: shop-assistant-bot
+
+# Parol URL ichida emas: undagi %, @, : yoki / belgilari URL'da boshqacha o'qilardi.
+x-database: &database
+  DATABASE_URL: postgresql+psycopg://shop@db:5432/shop_assistant
+  PGPASSWORD: ${POSTGRES_PASSWORD:?.env da yozilmagan}
+
+# Uchala servis bitta image'da ishlaydi. U Docker Hub'dan qidirilmaydi, doim shu koddan yig'iladi.
+x-app: &app
+  build: .
+  image: shop-assistant-bot
+  pull_policy: build
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env da yozilmagan}
+      POSTGRES_DB: shop_assistant
+    volumes:
+      # PostgreSQL 18 dan boshlab /data emas, shu papka ulanadi.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # -h: birinchi ishga tushishdagi vaqtinchalik server (faqat socket) tayyor deb sanalmasin.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shop", "-d", "shop_assistant"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Bir marta ishlab tugaydi. Mavjud mahsulotlarga tegmaydi.
+  migrate:
+    <<: *app
+    command: ["sh", "-c", "python -m alembic upgrade head && python -m app.db.seed"]
+    environment:
+      <<: *database
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Port tashqariga ochilmaydi: API bilan faqat bot gaplashadi.
+  api:
+    <<: *app
+    environment:
+      <<: *database
+      API_SECRET: ${API_SECRET:?.env da yozilmagan}
+      ALLOWED_TELEGRAM_IDS: ${ALLOWED_TELEGRAM_IDS:?.env da yozilmagan}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?.env da yozilmagan}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  bot:
+    <<: *app
+    command: ["python", "-m", "bot"]
+    environment:
+      API_BASE_URL: http://api:8000
+      API_SECRET: ${API_SECRET:?.env da yozilmagan}
+      ALLOWED_TELEGRAM_IDS: ${ALLOWED_TELEGRAM_IDS:?.env da yozilmagan}
+      BOT_TOKEN: ${BOT_TOKEN:?.env da yozilmagan}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:

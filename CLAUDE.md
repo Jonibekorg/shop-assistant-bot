@@ -29,11 +29,12 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m evals --save NOM
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format .
+docker compose up --build
 ```
 
 ## Tuzilma
 
-Hozir `app/agent/`, `app/api/`, `app/db/`, `app/llm/`, `app/services/`, `bot/`, `evals/`, `migrations/`, `tests/` va `docs/` bor, qolgani o'z bosqichida ochiladi.
+Hozir `app/agent/`, `app/api/`, `app/db/`, `app/llm/`, `app/services/`, `bot/`, `evals/`, `migrations/`, `tests/`, `docs/` va `.github/workflows/` (CI) bor.
 
 - `app/api/`: FastAPI yo'llari
 - `app/agent/`: tool'lar va tool calling sikli (LangChain'siz)
@@ -50,4 +51,4 @@ Hozir `app/agent/`, `app/api/`, `app/db/`, `app/llm/`, `app/services/`, `bot/`, 
 - Model nomi va API usulini rasmiy hujjatdan tekshir.
 - Bosqich oxirida `docs/PROGRESS.md` ni yangila va qarorlar bo'yicha 3 ta savol ber.
 - Commit'dan oldin so'ra. Bosqich o'z branch'ida commit qilinadi, keyin PR orqali `main` ga merge qilinadi; `main` ga to'g'ridan-to'g'ri yozilmaydi.
-- Docker faqat 6-bosqichda, kundalik ishda mahalliy PostgreSQL.
+- Kundalik ishda mahalliy PostgreSQL, Docker faqat yetkazishni tekshirishda. Docker va mahalliy bot bir paytda ishlamasin. `docker compose config` ni `--quiet` siz yurgizma: kalitlarni chiqaradi.

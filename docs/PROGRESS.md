@@ -12,7 +12,7 @@ Joriy bosqich shu faylda ko'rsatiladi. 0-5-bosqichlar bajarilgan.
 | 3 | LLM va tool calling | tayyor |
 | 4 | Telegram bot | tayyor |
 | 5 | Baholash | tayyor |
-| 6 | Docker, CI, README, video | keyingi |
+| 6 | Docker, CI, README, video | kod tayyor, video yozilmagan |
 
 ## Qarorlar (2026-12-29, egasi tasdiqlagan)
 
@@ -103,10 +103,25 @@ Joriy bosqich shu faylda ko'rsatiladi. 0-5-bosqichlar bajarilgan.
 | O'zbekcha va ruscha to'plam bir xil tuzilgan, 16 ta savol yopiq | Tillar solishtiriladi; prompt yopiq savollarga moslanmagan |
 | Mahsulot topilmasa, kod o'xshash nomlarni modelga aytadi, o'zi tanlamaydi | Imlo xatosida yordam beradi, tanlov baribir karta orqali egasida qoladi |
 
+## 6-bosqich qarorlari (2026-12-30)
+
+| Qaror | Nega |
+|---|---|
+| Bitta image, uch vazifa: migratsiya, API, bot; doim shu koddan yig'iladi (`pull_policy: build`) | Kod va kutubxonalar bir xil. Aks holda Docker shu nomni Docker Hub'dan qidirib, xato chiqarardi |
+| Migratsiya va namuna mahsulotlar alohida, bir marta ishlaydigan servisda; API uning muvaffaqiyatini kutadi | Migratsiya yiqilsa, API eski sxemada ishga tushmaydi |
+| Har servisga faqat o'z sozlamalari beriladi, `env_file` ishlatilmaydi | Botga baza paroli va Gemini kaliti kerak emas (4-bosqich qarori) |
+| Baza va API porti tashqariga ochilmaydi | API bilan faqat bot gaplashadi; 5432 mahalliy PostgreSQL'da band |
+| `.dockerignore` hammasini chetlab, faqat keraklisini kiritadi | `.env` image ichiga tushib qolmasin |
+| `GET /health` kalitsiz ochiq, faqat bazani tekshiradi | Docker API tayyorligini bilsin. Ma'lumot bermaydi, Gemini'ni chaqirmaydi |
+| Docker bazasi alohida, `POSTGRES_PASSWORD` majburiy | Mahalliy bazaga tegmaydi; parol repoda turmaydi |
+| Docker'da parol URL ichida emas, `PGPASSWORD` da | Birinchi haqiqiy sinovda paroldagi `%XX` URL'da boshqa belgiga aylanib, migratsiya bazaga kira olmadi |
+| CI ikki ish: testlar (PostgreSQL 18) va toza nusxada `docker compose up --wait api` | Bot kirmaydi: unga haqiqiy token kerak. Sirlar CI'ga berilmaydi |
+
 ## API
 
-Har so'rovda `X-API-Secret` va `X-Telegram-Id` sarlavhalari kerak (401 va 403).
+`/health` dan tashqari har so'rovda `X-API-Secret` va `X-Telegram-Id` sarlavhalari kerak (401 va 403).
 
+- `GET /health`: kalitsiz, baza ishlasa 200, bo'lmasa 503.
 - `POST /actions`: `{"type": "sale" | "restock", "product_id", "quantity"}` yoki `{"type": "price_change", "product_id", "new_price"}`.
 - `POST /actions/{id}/confirm`, `POST /actions/{id}/reject`.
 - `POST /messages`: `{"text"}` (1000 belgigacha). Javob: `text` (model matni, bo'sh bo'lishi mumkin), `reports` (tayyor matnlar), `actions` (takliflar). Model ishlamasa, 503.
@@ -134,9 +149,17 @@ Pul `BIGINT` (so'm), vaqt `timestamptz`, hisobot kuni `Asia/Tashkent` bo'yicha.
 
 ## Test natijasi
 
-2026-12-30: `pytest` 235 ta test o'tdi (PostgreSQL 18, `shop_assistant_test`), `ruff check` va `ruff format --check` toza.
+2026-12-30: `pytest` 237 ta test o'tdi (PostgreSQL 18; Windows'da va Linux konteynerida), `ruff check` va `ruff format --check` toza.
 
 `FOR UPDATE` olib tashlansa, parallel sotuv testi yiqiladi. `populate_existing` olib tashlansa, eski qoldiq testi yiqiladi. Taklif qulfida ham ikkalasi shunday tekshirildi: parallel tasdiq testlari yiqiladi.
+
+### Docker (2026-12-30, toza nusxa, soxta kalitlar)
+
+- Image yo'q holatda, fayllar CRLF bo'lganda ham bitta `docker compose up --wait api` yetdi: baza, migratsiya, 24 ta mahsulot va API ko'tarildi. Image 363 MB.
+- Taklif qoldiqqa tegmadi, ikki marta tasdiq bitta sotuv yozdi, noto'g'ri kalitga 401, begonaga 403.
+- `down` va qayta `up` dan keyin sotuv va qoldiq saqlandi, mahsulotlar takrorlanmadi.
+- Haqiqiy token bilan butun tizim Docker'da ishga tushdi, egasi telefonda sinab, ishlaganini tasdiqladi.
+- Haqiqiy model bilan konteyner ichidan bitta xabar yuborildi: "1 ta sharf sotildi" to'g'ri karta chiqardi. 2 ta model chaqiruvi; birinchisi 19 soniya oldi, ya'ni 15 soniyalik timeout'dan keyin qayta uringan bo'lishi mumkin (jami ko'pi bilan 3 ta so'rov).
 
 ### Haqiqiy model (`gemini-3.1-flash-lite`, test bazasida, butun API orqali)
 
@@ -192,7 +215,10 @@ Bu 100% ni ehtiyot bo'lib o'qish kerak: to'plam kichik (yopiqda bitta savol tilg
 
 ## Keyingi qadam
 
-6-bosqich: Docker Compose, CI, inglizcha README, 2 daqiqalik video. CI'da haqiqiy model chaqirilmaydi: kalit yo'q, kesh repoga kirmaydi.
+6-bosqichni yopish uchun:
+
+1. PR'da CI yashil bo'lib, `main` ga merge qilinishi.
+2. Videoni yozish: `docs/VIDEO.md`.
 
 ## Keyinroq
 
