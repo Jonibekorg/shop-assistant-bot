@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # NoDecode: qiymat JSON emas, "1,2" ko'rinishida yoziladi.
     allowed_telegram_ids: Annotated[frozenset[int], NoDecode] = frozenset()
 
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-3.1-flash-lite"
+
     @field_validator("allowed_telegram_ids", mode="before")
     @classmethod
     def _split_ids(cls, value: object) -> object:

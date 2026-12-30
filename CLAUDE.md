@@ -31,7 +31,7 @@ py -3.12 -m venv .venv
 
 ## Tuzilma
 
-Hozir `app/api/`, `app/db/`, `app/services/`, `migrations/`, `tests/` va `docs/` bor, qolgani o'z bosqichida ochiladi.
+Hozir `app/agent/`, `app/api/`, `app/db/`, `app/llm/`, `app/services/`, `migrations/`, `tests/` va `docs/` bor, qolgani o'z bosqichida ochiladi.
 
 - `app/api/`: FastAPI yo'llari
 - `app/agent/`: tool'lar va tool calling sikli (LangChain'siz)

@@ -11,6 +11,24 @@ from app.db.models import Product
 _APOSTROPHES = str.maketrans(dict.fromkeys("ʻʼ‘’`´", "'"))
 
 
+# Kirillcha "М", "ХЛ" ko'rinishi lotinchadan farq qilmaydi yoki uning tarjimasi.
+_SIZE_LETTERS = str.maketrans("МХСЛ", "MXSL")
+
+
+_CYRILLIC = dict(zip("абвгдежзийклмнопрстуфхцэқҳъь", "abvgdejziyklmnoprstufxseqh''", strict=True))
+_CYRILLIC |= {"ё": "yo", "ч": "ch", "ш": "sh", "ю": "yu", "я": "ya", "ў": "o'", "ғ": "g'"}
+_TO_LATIN = str.maketrans(_CYRILLIC)
+
+
+def to_latin(value: str) -> str:
+    """Kirillcha o'zbekchani lotinchaga o'giradi: "кўк" → "ko'k"."""
+    return value.lower().translate(_TO_LATIN)
+
+
+def normalize_size(value: str) -> str:
+    return normalize_text(value).upper().translate(_SIZE_LETTERS)
+
+
 def normalize_text(value: str) -> str:
     """Apostroflarni bitta ko'rinishga keltiradi va ortiqcha bo'shliqlarni olib tashlaydi."""
     return " ".join(value.translate(_APOSTROPHES).split())
@@ -35,6 +53,7 @@ def find_products(
         query = query.where(
             or_(
                 _contains(Product.name_uz, word),
+                _contains(Product.name_uz, to_latin(word)),
                 _contains(Product.name_ru, word),
             )
         )
@@ -42,9 +61,10 @@ def find_products(
         query = query.where(
             or_(
                 _contains(Product.color_uz, color),
+                _contains(Product.color_uz, to_latin(color)),
                 _contains(Product.color_ru, color),
             )
         )
-    if size := normalize_text(size):
-        query = query.where(func.lower(Product.size) == size.lower())
+    if size := normalize_size(size):
+        query = query.where(func.upper(Product.size) == size)
     return session.scalars(query).all()
