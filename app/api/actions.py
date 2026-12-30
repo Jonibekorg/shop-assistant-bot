@@ -16,6 +16,7 @@ from app.db.models import ActionStatus, ActionType, PendingAction, Product
 from app.services.actions import (
     FailureReason,
     confirm_action,
+    other_open_actions,
     propose_price_change,
     propose_restock,
     propose_sale,
@@ -63,13 +64,15 @@ class ActionOut(BaseModel):
 
 def action_out(session: Session, action: PendingAction) -> ActionOut:
     product = session.get_one(Product, action.product_id)
+    pending = action.status == ActionStatus.PENDING
+    others = other_open_actions(session, action) if pending else ()
     return ActionOut(
         id=action.id,
         type=action.type,
         status=action.status,
         failure_reason=action.failure_reason,
         expires_at=action.expires_at,
-        text=action_card(action, product),
+        text=action_card(action, product, others),
     )
 
 

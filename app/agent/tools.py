@@ -1,4 +1,4 @@
-"""Model chaqira oladigan 5 ta tool.
+"""Model chaqira oladigan 6 ta tool.
 
 Hech biri `products`, `sales` yoki `stock_movements` ga yozmaydi: takliflar
 `pending_actions` ga tushadi. Karta va hisobot matni modelga berilmaydi, uni egasiga
@@ -18,12 +18,14 @@ from app.agent.grounding import ambiguous_variants
 from app.db.models import ActionType, PendingAction, Product
 from app.llm.base import ToolSpec
 from app.services import actions
-from app.services.cards import product_label, report_text
+from app.services.cards import product_label, report_text, stock_text
 from app.services.catalog import find_products
 from app.services.errors import InsufficientStock, SamePrice, ShopError
 from app.services.reports import sales_report
 
 MAX_PRODUCTS = 30
+# Tarixdagi izoh: ro'yxat egasining boshlagan so'rovini yakunlamaydi (loop.py).
+STOCK_NOTE = "qoldiq ro'yxati"
 MAX_REPORT_DAYS = 366
 
 
@@ -120,8 +122,21 @@ def _find_product(session: Session, turn: Turn, args: FindProduct) -> Outcome:
     products = find_products(session, name=args.name, color=args.color, size=args.size)
     if not products:
         return _not_found(session, args.name)
+    shown = {}
+    if len(products) > 1:
+        # Model "ro'yxat quyida" deb yozib, ro'yxatning o'zini tashlab ketadi: uni kod chiqaradi.
+        text = stock_text(products)
+        if text not in turn.reports:
+            turn.reports.append(text)
+            asked = " ".join(filter(str.strip, (args.name, args.color, args.size)))
+            turn.notes.append(f"{STOCK_NOTE} ({asked or 'butun ombor'})")
+        shown["instruction"] = (
+            "The app shows the owner this list with sizes, stock and prices below your answer."
+            " Do not repeat it: answer the question in one sentence."
+        )
     return Outcome(
         {
+            **shown,
             "products": _variants(products),
             "matches": len(products),
             # Yig'indini kod hisoblaydi, model qo'shmasin.
@@ -159,6 +174,12 @@ def _choose(
     )
 
 
+def _remember(turn: Turn, action: PendingAction, note: str, product: Product) -> None:
+    turn.action_ids.append(action.id)
+    # Tarix o'qilganda "#id" o'rniga taklifning o'sha paytdagi holati qo'yiladi.
+    turn.notes.append(f"#{action.id} {note}: {product_label(product)}")
+
+
 def _propose(
     session: Session,
     turn: Turn,
@@ -177,8 +198,7 @@ def _propose(
     )
     if existing:
         if existing.id not in turn.action_ids:
-            turn.action_ids.append(existing.id)
-            turn.notes.append(f"{note}: {product_label(product)}")
+            _remember(turn, existing, note, product)
         return Outcome(
             {
                 "status": "already_waiting",
@@ -194,8 +214,7 @@ def _propose(
         return _error("insufficient_stock", available=error.available)
     except SamePrice as error:
         return _error("same_price", current_price=error.price)
-    turn.action_ids.append(action.id)
-    turn.notes.append(f"{note}: {product_label(product)}")
+    _remember(turn, action, note, product)
     return Outcome(
         {
             "status": "waiting_for_confirmation",
@@ -238,6 +257,26 @@ def _propose_price_change(session: Session, turn: Turn, args: ProposePrice) -> O
     )
 
 
+def _show_cards(session: Session, turn: Turn, args: FindProduct) -> Outcome:
+    product_ids = None
+    if args.name.strip() or args.color.strip() or args.size.strip():
+        found = find_products(session, name=args.name, color=args.color, size=args.size)
+        product_ids = [product.id for product in found]
+    recent = actions.recent_actions(session, telegram_id=turn.telegram_id, product_ids=product_ids)
+    if not recent:
+        return _error("no_recent_cards")
+    turn.action_ids.extend(action.id for action in recent if action.id not in turn.action_ids)
+    turn.notes.append("so'nggi kartalar holati")
+    # Holat modelga berilmaydi: u "yozilmadi" deb adashsa, egasi sotuvni ikki marta yozadi.
+    return Outcome(
+        {
+            "status": "shown_to_owner",
+            "cards": len(recent),
+            "instruction": "The app shows these cards with their real state below your answer.",
+        }
+    )
+
+
 def _sales_report(session: Session, turn: Turn, args: ReportPeriod) -> Outcome:
     report = sales_report(session, args.first_day, args.last_day)
     turn.reports.append(report_text(report))
@@ -256,12 +295,20 @@ _TOOLS = {
     "find_product": _Tool(
         FindProduct,
         _find_product,
-        "Look up products, prices and stock. Read-only. total_stock is already summed.",
+        "Look up products, prices and stock. Read-only. total_stock is already summed."
+        " If several variants match, the app also shows the owner their list."
+        " All fields empty means the whole shop.",
     ),
     "sales_report": _Tool(
         ReportPeriod,
         _sales_report,
         "Show the owner a sales report for a period. The report text is displayed by the app.",
+    ),
+    "show_cards": _Tool(
+        FindProduct,
+        _show_cards,
+        "Show the owner their recent cards with the real state of each: recorded, rejected, open."
+        " Read-only. Leave all fields empty unless the owner named a product.",
     ),
     "propose_sale": _Tool(
         ProposeQuantity,

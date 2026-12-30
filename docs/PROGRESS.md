@@ -1,6 +1,6 @@
 # Loyiha holati
 
-Joriy bosqich shu faylda ko'rsatiladi. 0, 1, 2 va 3-bosqichlar bajarilgan.
+Joriy bosqich shu faylda ko'rsatiladi. 0, 1, 2, 3 va 4-bosqichlar bajarilgan.
 
 ## Bosqichlar
 
@@ -10,8 +10,8 @@ Joriy bosqich shu faylda ko'rsatiladi. 0, 1, 2 va 3-bosqichlar bajarilgan.
 | 1 | Baza, migratsiya, namuna mahsulotlar, servislar | tayyor |
 | 2 | FastAPI va tasdiqlash (LLM'siz) | tayyor |
 | 3 | LLM va tool calling | tayyor |
-| 4 | Telegram bot | keyingi |
-| 5 | Baholash | kutilmoqda |
+| 4 | Telegram bot | tayyor |
+| 5 | Baholash | keyingi |
 | 6 | Docker, CI, README, video | kutilmoqda |
 
 ## Qarorlar (2026-12-29, egasi tasdiqlagan)
@@ -73,6 +73,23 @@ Joriy bosqich shu faylda ko'rsatiladi. 0, 1, 2 va 3-bosqichlar bajarilgan.
 | Karta yoki hisobot chiqqan savol-javob modelga suhbat emas, prompt'dagi ro'yxat bo'lib beriladi | Suhbatda qolsa, model o'zining "tugmani bosing" javobiga taqlid qilib, tool chaqirmasdan shunday yozdi |
 | Katalog kirillcha o'zbekchani lotinchaga o'girib ham qidiradi | Model "оқ" ni o'girmasdan yuborishi mumkin |
 
+## 4-bosqich qarorlari (2026-12-30)
+
+| Qaror | Nega |
+|---|---|
+| Soni tuzatilsa, eski karta o'zi bekor qilinmaydi, yangi kartada ogohlantirish chiqadi | "2 ta" tuzatishmi yoki ikkinchi sotuvmi, kod bilmaydi. O'zi bekor qilsa, haqiqiy sotuv yo'qolishi mumkin |
+| Tarix izohida taklif `#id` bilan saqlanadi, holati tarix o'qilganda bazadan olinadi | Tasdiqlangan karta "hali ochiq" ko'rinsa, model keyingi sotuvda tool chaqirmasdi |
+| Bot faqat shaxsiy chatda ishlaydi, begonaga javob bermaydi (ID logga yoziladi) | Guruhda narx va savdoni boshqalar ham ko'rardi |
+| Bitta egasining xabarlari navbat bilan ishlanadi, tugmalar navbatni kutmaydi | aiogram xabarlarni parallel ishlaydi: "M" oldingi gapdan oldin tarixga tushib qolardi |
+| Tugmaga API javob bermasa, "natija noma'lum" deyiladi va tugmalar qoladi | Amal yozilib, faqat javob yo'qolgan bo'lishi mumkin. Qayta bosish zararsiz |
+| Natija kartaning o'rniga, bo'lmasa yangi xabarga, u ham bo'lmasa ogohlantirish oynasiga chiqadi | Telegram xatosi yozilgan amalni yashirmasin |
+| Matn formatlanmaydi (`parse_mode` yo'q) | Model yozgan `<` yoki `*` belgisi xabarni buzmasin |
+| Bot sozlamalari alohida (`bot/config.py`), API kutish vaqti 180 soniya, tugmada 15 soniya | Botga baza paroli va Gemini kaliti kerak emas |
+| Bittadan ko'p variant topilsa, qoldiq va narx ro'yxatini kod chiqaradi | Telefonda model ikki marta "ro'yxat quyida" dedi (butun ombor va ko'ylaklar), ro'yxat esa chiqmagan edi |
+| Yangi `show_cards` tool'i (faqat o'qiydi): so'nggi 1 kundagi 5 tagacha karta haqiqiy holati bilan qayta chiqadi | Haqiqiy modelda yozilgan sotuv haqida "yozilmadi, yangi karta yarataman" degan javob chiqdi. Bunga ishongan egasi sotuvni ikki marta yozardi. SPEC'dagi 5 ta tool'ga qo'shimcha |
+| Karta chiqqan javobning matni keyingi so'rovda modelga berilmaydi (savoldan tashqari) | Model "kartaga qarang" degan o'z javobiga taqlid qilib, tool chaqirmasdi |
+| Test: soxta Telegram (`aiogram.test`) → haqiqiy bot → haqiqiy API → test bazasi | Butun yo'l tekshiriladi. `aiogram.test` hali barqaror emas, shuning uchun versiya `<3.35` |
+
 ## API
 
 Har so'rovda `X-API-Secret` va `X-Telegram-Id` sarlavhalari kerak (401 va 403).
@@ -104,7 +121,7 @@ Pul `BIGINT` (so'm), vaqt `timestamptz`, hisobot kuni `Asia/Tashkent` bo'yicha.
 
 ## Test natijasi
 
-2026-12-30: `pytest` 170 ta test o'tdi (PostgreSQL 18, `shop_assistant_test`), `ruff check` va `ruff format --check` toza.
+2026-12-30: `pytest` 203 ta test o'tdi (PostgreSQL 18, `shop_assistant_test`), `ruff check` va `ruff format --check` toza.
 
 `FOR UPDATE` olib tashlansa, parallel sotuv testi yiqiladi. `populate_existing` olib tashlansa, eski qoldiq testi yiqiladi. Taklif qulfida ham ikkalasi shunday tekshirildi: parallel tasdiq testlari yiqiladi.
 
@@ -112,13 +129,21 @@ Pul `BIGINT` (so'm), vaqt `timestamptz`, hisobot kuni `Asia/Tashkent` bo'yicha.
 
 2026-12-30: sotuv, qoldiq, noaniq mahsulot va "M" javobi, hisobot, ruscha kirim bilan narx: hammasi to'g'ri tool va argument bilan o'tdi, odatda 2-3 soniyada. Kirillcha sotuv, takroriy so'rov va aniqlashtirilgan narx o'zgarishi ham o'tdi.
 
+4-bosqichda qayta tekshirildi: bir xil gap uch marta yozilib, har safar tasdiqlansa, uchalasida ham yangi karta chiqdi. "yo'q, 2 ta" yangi kartani ogohlantirish bilan chiqardi.
+
+Botdagi navbat, ruxsat filtrlari va takroriy bosish himoyasi olib tashlansa, testlar yiqiladi.
+
+Telefonda sinaldi (haqiqiy bot, asosiy baza): sotuv va tasdiq, rad etish, o'lchamni aniqlashtirish, sonini tuzatish, ruscha qoldiq savoli va hisobot ishladi. "Qoldiq", "ko'ylaklarda nechta qoldi" (ro'yxatsiz) va "eskisi rad etildimi" to'liq javob olmadi. Hammasi tuzatildi, haqiqiy modelda test bazasida o'tdi, keyin telefonda ham qayta sinaldi.
+
 Sinovda topilib tuzatildi: takroriy karta, tool'siz "tugmani bosing" javobi, tarix izohining egasiga ko'rinishi, ruschaga o'zbekcha javob, uzilishda qayta urinilmasligi.
 
 ## Ma'lum muammolar
 
 - Gemini bepul tarifida ayrim so'rovlar javobsiz qoladi. Bir marta qayta urinish yordam beradi, lekin ikkalasi ham osilsa, egasi 30 soniyadan keyin 503 oladi.
-- Aynan bir xil gap ketma-ket yozilsa, model ba'zan tool chaqirmay "tugmani bosing" deydi. Tarixdagi izoh karta keyin tasdiqlanganini bilmaydi, shuning uchun haqiqiy ikkinchi sotuv ham shunday javob olishi mumkin. 4-bosqich boshida izohga taklifning hozirgi holati qo'shiladi.
-- Egasi sonini tuzatsa ("1 ta" o'rniga "2 ta"), eski karta ham ochiq qoladi va ikkalasini tasdiqlash mumkin. 4-bosqichda hal qilinadi.
+- Egasi sonini tuzatsa, ikkala karta ham ochiq qoladi. Yangisida ogohlantirish bor, lekin ikkalasini tasdiqlash mumkin.
+- O'lchamli mahsulotda "yo'q, 2 ta" deb tuzatilsa, bot o'lchamni qayta so'rashi mumkin: karta chiqqach, oldingi gap yopilgan sanaladi. Haqiqiy modelda faqat bir variantli sharf bilan sinalgan.
+- "Nimalar tugayapti?" savolida ro'yxat to'g'ri chiqadi, lekin model matnda qoldig'i 0 bo'lgan qizil futbolkani aytmadi.
+- Bot o'chirilsa, shu paytda javobi kutilayotgan xabar yo'qoladi: uni qayta yozish kerak. Yaratilgan taklif bazada qoladi.
 - Model "чёрных джинсов" ni "джинса" deb yuborib, mahsulotni topmadi. Bunday xatolar 5-bosqichda o'lchanadi.
 - `psql` PATH'da yo'q: `C:\Program Files\PostgreSQL\18\bin\psql.exe`.
 - `alembic check` `CHECK` cheklovidagi farqni sezmaydi: ular o'zgarsa, migratsiyani qo'lda yozish kerak.
@@ -130,9 +155,7 @@ Sinovda topilib tuzatildi: takroriy karta, tool'siz "tugmani bosing" javobi, tar
 
 ## Keyingi qadam
 
-4-bosqich: aiogram bot. Xabar `POST /messages` ga ketadi, `actions` tugmali karta bo'lib chiqadi, tugmalar `/confirm` va `/reject` ni chaqiradi.
-
-Oldindan kerak: `.env` ga `BOT_TOKEN`. Bot API'ni kutish vaqti 3 daqiqa bo'lsin (qayta urinishlar bilan eng yomon holat 2 daqiqadan sal oshadi).
+5-bosqich: baholash to'plami (`evals/`). 40-50 ta so'rov, o'zbekcha va ruscha teng, natija har til bo'yicha alohida. Savollarning bir qismi oxirigacha alohida saqlanadi, javoblar keshlanadi: bepul limit kuniga taxminan 500 ta so'rov.
 
 ## Keyinroq
 

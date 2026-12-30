@@ -24,6 +24,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m app.db.seed
 .\.venv\Scripts\python.exe -m uvicorn app.api.main:create_app --factory
+.\.venv\Scripts\python.exe -m bot
 .\.venv\Scripts\python.exe -m pytest
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format .
@@ -31,7 +32,7 @@ py -3.12 -m venv .venv
 
 ## Tuzilma
 
-Hozir `app/agent/`, `app/api/`, `app/db/`, `app/llm/`, `app/services/`, `migrations/`, `tests/` va `docs/` bor, qolgani o'z bosqichida ochiladi.
+Hozir `app/agent/`, `app/api/`, `app/db/`, `app/llm/`, `app/services/`, `bot/`, `migrations/`, `tests/` va `docs/` bor, qolgani o'z bosqichida ochiladi.
 
 - `app/api/`: FastAPI yo'llari
 - `app/agent/`: tool'lar va tool calling sikli (LangChain'siz)

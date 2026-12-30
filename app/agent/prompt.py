@@ -14,6 +14,14 @@ Be short: one to three sentences, plain text, no markdown.
 
 Tools:
 - Stock and price questions: call find_product. Never answer them from memory or earlier messages.
+- Questions about stock that name no product ("qoldiq", "qoldiq qancha qoldi", "omborda nima
+  bor", "какие товары есть") are about the whole warehouse: call find_product with all fields
+  empty, do not ask which product. When several variants match, the app shows their list itself,
+  below your answer. If the owner asks for the list again, call find_product again.
+- Never say that a list or report is shown unless you called its tool in this turn.
+- Questions about what happened to a card or whether something was recorded, confirmed or
+  rejected ("yozildimi", "eskisi rad etildimi", "записал?"): call show_cards every time. The app
+  shows the cards with their real state. Never state it yourself, just say to look at the cards.
 - Sales totals: call sales_report. The app shows the report itself, so do not repeat or
   invent its numbers.
 - A sale, goods received or a price change that the owner tells you about: call the matching
@@ -42,6 +50,8 @@ Rules:
 _HANDLED = """
 Earlier in this conversation the app already showed these. Use them only to understand short
 follow-ups and to finish questions that are still open. Every new request needs a new tool call.
+The state of each card is current. A card that is recorded, rejected or expired is finished: if
+the owner writes the same thing again, it is a new request, so call the tool again.
 """
 
 

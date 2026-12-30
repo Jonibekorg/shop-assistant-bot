@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from app.db.models import PendingAction, Product
-from app.services.cards import MAX_REPORT_LINES, action_card, report_text
+from app.services.cards import MAX_REPORT_LINES, action_card, report_text, stock_text
 from app.services.reports import ReportLine, SalesReport
 
 
@@ -63,3 +63,14 @@ def test_long_report_is_shortened_but_total_is_full():
     assert "yana 5 xil mahsulot" in text
     assert text.endswith("Jami: 35 dona, 35 000 so'm")
     assert "savdo bo'lmagan" in report_text(SalesReport(day, day, ()))
+
+
+def test_long_stock_list_is_cut_but_total_is_full():
+    products = [
+        Product(name_uz=f"mahsulot {number:02}", color_uz="oq", size="", stock=1, price=5_000)
+        for number in range(MAX_REPORT_LINES + 2)
+    ]
+    text = stock_text(products)
+    assert "• mahsulot 00, oq: 1 dona, 5 000 so'm" in text
+    assert "yana 2 xil mahsulot" in text
+    assert text.endswith(f"Jami: {len(products)} dona")

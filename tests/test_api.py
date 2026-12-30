@@ -79,6 +79,24 @@ def test_restock_price_change_and_reject(client, session, make_product, propose)
     assert (product.stock, product.price) == (6, 200)
 
 
+def test_card_warns_about_another_open_proposal(client, make_product, propose):
+    """Egasi sonini tuzatdi: ikkalasini ham tasdiqlab yubormasin."""
+    product, other = make_product(), make_product(size="L")
+    first = propose(type="sale", product_id=product.id, quantity=1)
+    propose(type="restock", product_id=product.id, quantity=7)
+    propose(type="sale", product_id=other.id, quantity=8)
+    assert "boshqa ochiq taklif" not in first["text"]
+
+    second = propose(type="sale", product_id=product.id, quantity=2)
+    assert "boshqa ochiq taklif ham bor: 1 dona × 150 000 so'm = 150 000 so'm." in second["text"]
+
+    # Yakunlangan karta ogohlantirmaydi, rad etilgan taklif keyingi kartada chiqmaydi.
+    rejected = client.post(f"/actions/{first['id']}/reject").json()
+    assert "boshqa ochiq taklif" not in rejected["text"]
+    third = propose(type="sale", product_id=product.id, quantity=3)
+    assert "bor: 2 dona × 150 000 so'm = 300 000 so'm." in third["text"]
+
+
 def test_failed_and_expired_results_are_saved(client, session, make_product, propose):
     """Bu holatlar xato bilan qaytsa, tranzaksiya bekor bo'lib, holat yo'qolardi."""
     product = make_product(stock=5)

@@ -12,7 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SHOP_TZ = ZoneInfo("Asia/Tashkent")
 
 
-class Settings(BaseSettings):
+class AccessSettings(BaseSettings):
+    """API va bot uchun umumiy: ikkalasi ham ruxsatni bir xil ro'yxatdan tekshiradi."""
+
     # `.env` da keyingi bosqichlarning kalitlari ham bor: ular e'tiborsiz qoldiriladi
     # va xato matnida qiymatlar ko'rsatilmaydi.
     model_config = SettingsConfigDict(
@@ -22,16 +24,10 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    database_url: str
-    test_database_url: str | None = None
-
-    # Migratsiya va testlar bularsiz ham ishlaydi, API esa bo'sh bo'lsa ishga tushmaydi.
+    # Migratsiya va testlar bularsiz ham ishlaydi, API va bot esa bo'sh bo'lsa ishga tushmaydi.
     api_secret: SecretStr = SecretStr("")
     # NoDecode: qiymat JSON emas, "1,2" ko'rinishida yoziladi.
     allowed_telegram_ids: Annotated[frozenset[int], NoDecode] = frozenset()
-
-    gemini_api_key: SecretStr = SecretStr("")
-    gemini_model: str = "gemini-3.1-flash-lite"
 
     @field_validator("allowed_telegram_ids", mode="before")
     @classmethod
@@ -39,6 +35,14 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [part.strip() for part in value.split(",") if part.strip()]
         return value
+
+
+class Settings(AccessSettings):
+    database_url: str
+    test_database_url: str | None = None
+
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-3.1-flash-lite"
 
 
 @lru_cache

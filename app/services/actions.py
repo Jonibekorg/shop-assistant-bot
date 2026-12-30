@@ -4,10 +4,11 @@ Funksiyalar commit qilmaydi. Tasdiq natijasi (`failed` va `expired` ham) xato em
 taklif holati sifatida qaytadi: chaqiruvchi uni commit qilishi kerak.
 """
 
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db.models import ActionStatus, ActionType, PendingAction, Product
@@ -24,6 +25,8 @@ from app.services.prices import change_price
 from app.services.stock import record_restock, record_sale
 
 ACTION_TTL = timedelta(minutes=15)
+RECENT_AGE = timedelta(days=1)
+MAX_RECENT = 5
 
 # Xato yozilgan son (yoki modelning xatosi) taklifga ham aylanmasin.
 MAX_QUANTITY = 100_000
@@ -90,6 +93,67 @@ def find_open_action(
         .order_by(PendingAction.id)
         .limit(1)
     )
+
+
+def other_open_actions(session: Session, action: PendingAction) -> Sequence[PendingAction]:
+    """Shu mahsulotga shu turdagi boshqa ochiq takliflar.
+
+    Egasi sonini tuzatganmi yoki ikkinchi sotuvni aytganmi, kod bilmaydi. Shuning uchun
+    eskisi o'zi bekor qilinmaydi, karta egasini ogohlantiradi.
+    """
+    return session.scalars(
+        select(PendingAction)
+        .filter_by(
+            telegram_id=action.telegram_id,
+            type=action.type,
+            product_id=action.product_id,
+            status=ActionStatus.PENDING,
+        )
+        .where(PendingAction.id != action.id, PendingAction.expires_at > datetime.now(UTC))
+        .order_by(PendingAction.id)
+    ).all()
+
+
+def recent_actions(
+    session: Session, *, telegram_id: int, product_ids: Collection[int] | None = None
+) -> Sequence[PendingAction]:
+    """Egasining so'nggi takliflari, eskisidan yangisiga. `None`: hamma mahsulot bo'yicha."""
+    now = datetime.now(UTC)
+    # Tugmasi bosilmagan eski taklif kartada hali ochiq bo'lib ko'rinmasin.
+    session.execute(
+        update(PendingAction)
+        .where(
+            PendingAction.telegram_id == telegram_id,
+            PendingAction.status == ActionStatus.PENDING,
+            PendingAction.expires_at <= now,
+        )
+        .values(status=ActionStatus.EXPIRED)
+    )
+    query = select(PendingAction).where(
+        PendingAction.telegram_id == telegram_id, PendingAction.created_at > now - RECENT_AGE
+    )
+    if product_ids is not None:
+        query = query.where(PendingAction.product_id.in_(product_ids))
+    newest = session.scalars(query.order_by(PendingAction.id.desc()).limit(MAX_RECENT)).all()
+    return newest[::-1]
+
+
+def action_states(
+    session: Session, *, telegram_id: int, action_ids: Collection[int]
+) -> dict[int, ActionStatus]:
+    """Takliflarning hozirgi holati. Tugmasi bosilmagan eski taklif ham `expired` sanaladi."""
+    now = datetime.now(UTC)
+    rows = session.execute(
+        select(PendingAction.id, PendingAction.status, PendingAction.expires_at).where(
+            PendingAction.telegram_id == telegram_id, PendingAction.id.in_(action_ids)
+        )
+    )
+    return {
+        id: ActionStatus.EXPIRED
+        if status == ActionStatus.PENDING and expires_at <= now
+        else ActionStatus(status)
+        for id, status, expires_at in rows
+    }
 
 
 def confirm_action(session: Session, *, telegram_id: int, action_id: int) -> PendingAction:
